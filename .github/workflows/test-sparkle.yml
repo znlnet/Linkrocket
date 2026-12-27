@@ -29,6 +29,6 @@ jobs:
       - name: Test two signed updates and restarts on loopback
         run: |
           set -euo pipefail
-          python3 -m pip install --only-binary=:all: cryptography==50.0.0
+          python3 -m pip install --only-binary=:all: cryptography==48.0.1
           bash portable/macos/fetch-sparkle.sh "$RUNNER_TEMP/sparkle"
           python3 portable/macos/tests/upgrade.py "$RUNNER_TEMP/sparkle"
