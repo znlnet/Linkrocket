@@ -7,6 +7,7 @@
 #import <Security/Security.h>
 #import <SystemConfiguration/SystemConfiguration.h>
 #endif
+#include "WindowSizing.h"
 #include <sys/wait.h>
 #include <spawn.h>
 #include <unistd.h>
@@ -369,9 +370,39 @@ static void handleLine(void) {
     }
 }
 
-@interface RocketHost:NSObject<NSApplicationDelegate,WKNavigationDelegate,NSWindowDelegate>
+@interface RocketWindow:NSWindow
+@end
+@implementation RocketWindow
+- (double)animationResizeTime:(NSRect)newFrame {return 0.26;}
+@end
+
+@interface RocketHost:NSObject<NSApplicationDelegate,WKNavigationDelegate,WKScriptMessageHandlerWithReply,NSWindowDelegate>
 @end
 @implementation RocketHost
+// Only two layout intents from our main view. No JS-provided coordinates,
+// scripts, file paths or shell commands reach the host.
+- (void)userContentController:(WKUserContentController*)sender
+      didReceiveScriptMessage:(WKScriptMessage*)message
+                 replyHandler:(void (^)(id,NSString*))reply {
+    if (!endpoint || quitting || [message webView]!=view || ![[message frameInfo] isMainFrame]) {
+        reply(nil,@"Invalid view");
+        return;
+    }
+    id body=[message body];
+    BOOL compact=[@"compact" isEqual:body];
+    if (!compact && ![@"expand" isEqual:body]) {reply(nil,@"Invalid layout");return;}
+    static double savedWidth;
+    NSRect frame=[window frame];
+    NSScreen *screen=[window screen] ?: [NSScreen mainScreen];
+    if (([window styleMask] & NSWindowStyleMaskFullScreen) ||
+        !sidebarFrame(&frame,[screen visibleFrame],compact,&savedWidth)) {
+        reply(@"inline",nil);
+        return;
+    }
+    BOOL animate=![[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
+    [window setFrame:frame display:YES animate:animate];
+    reply(@"resized",nil);
+}
 - (void)showWindow:(id)sender {
     [app activateIgnoringOtherApps:YES];
     if ([window isMiniaturized]) [window deminiaturize:nil];
@@ -394,7 +425,7 @@ static void handleLine(void) {
 }
 - (void)testNode:(id)sender {
     if (menuFlags<0 || !(menuFlags & Selected) || pending || changing) return;
-    if (!agree(@"检测当前节点", @"先检查节点端口，再单独通过该节点向 www.apple.com 发起一次 HTTPS 请求。测试不使用直连或分流，不更改系统代理，不发送订阅、配置或访问记录。测试网站会看到节点出口 IP。", @"开始检测")) return;
+    if (!agree(@"检测当前节点", @"先检查节点端口，再单独通过该节点向 www.apple.com 发起 HTTPS 请求。若 WebSocket 提前数据握手失败，将用同一节点尝试普通握手一次，通过后记住此偏好。测试不使用直连或分流，不更改系统代理，不发送订阅、配置或访问记录。测试网站会看到节点出口 IP。", @"开始检测")) return;
     testing=YES;
     sendCommand("T",1);
 }
@@ -463,12 +494,13 @@ static void handleLine(void) {
     NSRect frame=NSMakeRect(0,0,width<700 ? 700 : width>1120 ? 1120 : width,
                                   height<550 ? 550 : height>850 ? 850 : height);
     // Titled, closable, miniaturizable and resizable, with a buffered backing store.
-    window=[[NSWindow alloc] initWithContentRect:frame styleMask:15 backing:2 defer:NO];
+    window=[[RocketWindow alloc] initWithContentRect:frame styleMask:15 backing:2 defer:NO];
     [window setReleasedWhenClosed:NO];
     [window setDelegate:self];
     [window setTitle:@"Linkrocket"];
     [window setContentMinSize:NSMakeSize(400,530)];
     WKWebViewConfiguration *configuration=[WKWebViewConfiguration new];
+    [[configuration userContentController] addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"linkrocketSidebar"];
     [configuration setWebsiteDataStore:[WKWebsiteDataStore nonPersistentDataStore]];
     view=[[WKWebView alloc] initWithFrame:frame configuration:configuration];
     [view setNavigationDelegate:self];

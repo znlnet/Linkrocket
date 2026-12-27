@@ -114,12 +114,23 @@ void main() {
       const node = RocketNode('id', 'HK01', 'fixture', 'VLESS');
       int reveals = 0;
       int checks = 0;
+      final resize = <bool>[];
       Future<void> show({String mode = '', Phase phase = Phase.idle}) => t.pumpWidget(
         MaterialApp(
           home: RocketView(
             phase: phase,
             systemProxy: mode,
-            clientVersion: mobile ? null : '0.2.5',
+            clientVersion: mobile ? null : '0.2.6',
+            resizeWindow: mobile
+                ? null
+                : (compact) async {
+                    resize.add(compact);
+                    for (final w in compact ? [930, 790, 670, 540, 420] : [520, 680, 790, 940, 1080]) {
+                      t.view.physicalSize = Size(w.toDouble(), 820);
+                      await Future<void>.delayed(const Duration(milliseconds: 46));
+                    }
+                    return true;
+                  },
             checkUpdate: mobile ? null : () => checks++,
             nodes: const [node],
             selected: node,
@@ -190,8 +201,18 @@ void main() {
       } else {
         expect(find.text('HK01'), findsNWidgets(2));
         await tap('收起节点列表');
+        expect(t.view.physicalSize.width, 420);
         expect(find.text('HK01'), findsOneWidget);
+        expect(find.byTooltip('设置'), findsOneWidget);
+        expect(find.text('首页'), findsNothing);
+        expect(find.byTooltip('展开节点列表'), findsOneWidget);
         await tap('展开节点列表');
+        expect(t.view.physicalSize.width, 1080);
+        expect(resize, [true, false]);
+        await tap('收起节点列表');
+        await t.tap(find.text('HK01'));
+        await t.pumpAndSettle();
+        expect(resize, [true, false, true, false]);
         expect(find.text('HK01'), findsNWidgets(2));
         await tap('设置');
       }
@@ -199,7 +220,7 @@ void main() {
       if (mobile) {
         expect(find.text('检查更新'), findsNothing);
       } else {
-        expect(find.textContaining('Linkrocket 0.2.5'), findsOneWidget);
+        expect(find.textContaining('Linkrocket 0.2.6'), findsOneWidget);
         await t.tap(find.text('检查更新'));
         await t.pumpAndSettle();
         expect(checks, 1);

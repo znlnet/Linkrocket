@@ -10,6 +10,7 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 @protocol NSApplicationDelegate @end
 @protocol NSWindowDelegate @end
 @protocol WKNavigationDelegate @end
+@protocol WKScriptMessageHandlerWithReply @end
 @interface NSString:NSObject
 + (instancetype)stringWithUTF8String:(const char*)ptr;
 - (const char*)fileSystemRepresentation;
@@ -84,7 +85,16 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 + (instancetype)mainScreen;
 - (NSRect)visibleFrame;
 @end
+@interface NSWorkspace:NSObject
++ (instancetype)sharedWorkspace;
+- (BOOL)accessibilityDisplayShouldReduceMotion;
+@end
+enum { NSWindowStyleMaskFullScreen = 1 << 14 };
 @interface NSWindow:NSObject
+- (NSUInteger)styleMask;
+- (NSScreen*)screen;
+- (NSRect)frame;
+- (void)setFrame:(NSRect)rect display:(BOOL)display animate:(BOOL)animate;
 - (instancetype)initWithContentRect:(NSRect)r styleMask:(NSUInteger)m backing:(NSUInteger)b defer:(BOOL)flag;
 - (void)setTitle:(NSString*)title;
 - (void)setContentMinSize:(NSSize)size;
@@ -104,7 +114,22 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 @interface WKWebsiteDataStore:NSObject
 + (instancetype)nonPersistentDataStore;
 @end
+@interface WKFrameInfo:NSObject
+- (BOOL)isMainFrame;
+@end
+@interface WKScriptMessage:NSObject
+- (id)body;
+- (id)webView;
+- (WKFrameInfo*)frameInfo;
+@end
+@interface WKContentWorld:NSObject
++ (instancetype)pageWorld;
+@end
+@interface WKUserContentController:NSObject
+- (void)addScriptMessageHandlerWithReply:(id)handler contentWorld:(WKContentWorld*)world name:(NSString*)name;
+@end
 @interface WKWebViewConfiguration:NSObject
+- (WKUserContentController*)userContentController;
 - (void)setWebsiteDataStore:(WKWebsiteDataStore*)store;
 @end
 @interface WKWebView:NSObject

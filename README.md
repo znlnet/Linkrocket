@@ -2,6 +2,15 @@
 
 2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
+## macOS 便携版 0.2.6
+
+[下载与更新说明](https://github.com/znlnet/Linkrocket/releases/tag/linkrocket-v0.2.6) · [构建与验证](portable/macos/README.md)
+
+- WebSocket + TLS 使用 HTTP/1.1 升级，避免服务器已选用 HTTP/2 时收到不兼容的握手。旧节点可直接使用协议修复。未明确填写 SNI 的旧节点请刷新订阅或重新导入。
+- 若仍报 D9，请在断开状态从火箭菜单选择「检测当前节点」。含提前数据参数的节点握手失败时，可在这次检测中验证普通握手。仅当通过同一节点访问测试网站并通过 TLS 校验才记住结果，下次连接生效。
+- 桌面和程序坞图标缩小。点击侧栏按钮时，窗口可在 420 点宽和原宽度之间切换。全屏时只折叠内容，普通窗口跟随系统的减弱动态效果偏好。
+- 临时签名的开发测试包未经 Apple 公证。请核对来源和发布摘要，遇到损坏提示时请停止打开，勿关闭系统防护。
+
 ## macOS 便携版 0.2.5
 
 [GitHub Releases](https://github.com/znlnet/Linkrocket/releases) 提供 macOS 14 及以上版本的测试包。Apple 芯片选择 arm64，Intel 选择 x86_64。首次从 0.2.4 或更早版本升级时，先退出旧版，解压后替换应用。测试包使用临时签名，未经 Apple 公证，macOS 可能阻止打开。请保留系统安全设置。

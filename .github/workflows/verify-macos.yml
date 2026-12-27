@@ -1,9 +1,6 @@
 name: Check published Linkrocket on macOS
 on:
   workflow_dispatch:
-  push:
-    branches: [linkrocket]
-    paths: [.github/workflows/verify-macos.yml]
   workflow_run:
     workflows: [Release Linkrocket for macOS]
     types: [completed]
@@ -18,7 +15,11 @@ jobs:
       github.repository == 'znlnet/Linkrocket' &&
       github.ref == 'refs/heads/linkrocket' &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
@@ -64,4 +65,4 @@ jobs:
           export LINKROCKET_PRESET="$LINKROCKET_ASSETS/routing.json"
           # These tests use synthetic profiles and local HTTP/TLS fixtures only.
           touch ui.html
-          go test -v -count=1 -timeout=120s -run '^Test(LoopbackVLESS|HTTPSViaNode|EmojiLabels|ProbeTLS|WebSocketEdgeSNI)$' .
+          go test -v -count=1 -timeout=120s -run '^Test(LoopbackVLESS|HTTPSViaNode|EmojiLabels|ProbeTLS|WebSocketEdgeSNI|WebSocketTLSStandardHandshake)$' .

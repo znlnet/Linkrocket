@@ -10,12 +10,69 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
 const proxyAddr = "127.0.0.1:17890"
+
+// Xray uses a classic HTTP/1.1 Upgrade for WebSocket. Offering h2 on
+// this connection lets a CDN select HTTP/2 before receiving that Upgrade.
+// Only change the disposable runtime copy, including policy-group outbounds.
+func webSocketTLS(outbound object, standard bool) {
+	stream, _ := outbound["streamSettings"].(object)
+	if stream["network"] != "ws" || stream["security"] != "tls" {
+		return
+	}
+	tls, _ := stream["tlsSettings"].(object)
+	if tls == nil {
+		tls = object{}
+		stream["tlsSettings"] = tls
+	}
+	tls["alpn"] = []string{"http/1.1"}
+	if standard {
+		stripEarlyData(stream)
+	}
+}
+
+// Strip only the Xray early-data option. Do not re-encode paths or signed
+// query parameters, change the destination, or enable a direct outbound.
+func stripEarlyData(stream object) bool {
+	if stream["network"] != "ws" || stream["security"] != "tls" {
+		return false
+	}
+	ws, _ := stream["wsSettings"].(object)
+	path, _ := ws["path"].(string)
+	base, query, ok := strings.Cut(path, "?")
+	if !ok {
+		return false
+	}
+	parts := strings.Split(query, "&")
+	found := -1
+	for i, field := range parts {
+		key, value, hasValue := strings.Cut(field, "=")
+		if key != "ed" {
+			continue
+		}
+		size, err := strconv.ParseUint(value, 10, 32)
+		if found >= 0 || !hasValue || err != nil || size == 0 {
+			return false
+		}
+		found = i
+	}
+	if found < 0 {
+		return false
+	}
+	parts = append(parts[:found], parts[found+1:]...)
+	if len(parts) > 0 {
+		base += "?" + strings.Join(parts, "&")
+	}
+	ws["path"] = base
+	return true
+}
 
 func engineConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string) ([]byte, error) {
 	return buildConfig(n, c, port, capture, book, labels, false)
@@ -25,6 +82,7 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 	if json.Unmarshal(n.Raw, &ob) != nil || ob["protocol"] != "vless" {
 		return nil, invalid
 	}
+	webSocketTLS(ob, n.StandardWS)
 	ob["tag"] = "selected"
 	choices := map[string]string{}
 	outbounds := []object{ob, {"tag": "direct", "protocol": "freedom"}}
@@ -63,6 +121,7 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 					return nil, invalid
 				}
 				tag := fmt.Sprintf("group%d", len(outbounds))
+				webSocketTLS(extra, node.StandardWS)
 				extra["tag"] = tag
 				choices[group] = tag
 				labels[tag] = displayName(node.Name, node.Host)

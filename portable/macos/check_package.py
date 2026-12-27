@@ -35,7 +35,7 @@ def verify_image(name, payload, info, manifest, architecture):
             pos+=size
         if name=='MacOS/Linkrocket':
             image=bytes(code)
-            for symbol in (b'_OBJC_CLASS_$_NSStatusBar',b'statusItemWithLength:',b'windowShouldClose:',b'restoreLegacy:',b'toggleProxy:',b'chooseNode:',b'chooseMode:',b'automatic:',b'quickBrowser:',b'holdProxy:',b'testNode:',b'checkUpdate:',b'_SCDynamicStoreCopyProxies',b'recoverProxy:',b'_SCPreferencesCommitChanges',b'bezierPath',b'setRepresentedObject:'):
+            for symbol in (b'_OBJC_CLASS_$_NSStatusBar',b'statusItemWithLength:',b'windowShouldClose:',b'restoreLegacy:',b'toggleProxy:',b'chooseNode:',b'chooseMode:',b'automatic:',b'quickBrowser:',b'holdProxy:',b'testNode:',b'checkUpdate:',b'setFrame:display:animate:',b'animationResizeTime:',b'linkrocketSidebar',b'_SCDynamicStoreCopyProxies',b'recoverProxy:',b'_SCPreferencesCommitChanges',b'bezierPath',b'setRepresentedObject:'):
                 check(symbol in image,name+' menu entry missing '+symbol.decode())
             check(b'SecKeychainAddGenericPassword' not in image,name+' unexpectedly writes to Keychain')
             for f in ('AppKit','WebKit','Security','SystemConfiguration'):
@@ -83,6 +83,16 @@ def verify(path, architecture='universal'):
         info=z.read(prefix+'Info.plist')
         p=plistlib.loads(info)
         check(p['CFBundleIdentifier']=='dev.linkrocket.portable' and p['CFBundleShortVersionString']==VERSION and p['CFBundleExecutable']=='Linkrocket' and p['LSMinimumSystemVersion']=='14.0','app metadata')
+        icon=z.read(prefix+'Resources/Linkrocket.icns')
+        check(icon[:4]==b'icns' and struct.unpack_from('>I',icon,4)[0]==len(icon),'Mac icon container')
+        offset=8
+        sizes={}
+        while offset<len(icon):
+            kind,length=struct.unpack_from('>4sI',icon,offset)
+            check(length>32 and offset+length<=len(icon) and icon[offset+8:offset+16]==b'\x89PNG\r\n\x1a\n','PNG icon')
+            sizes[kind]=struct.unpack_from('>II',icon,offset+24)
+            offset+=length
+        check(sizes.get(b'ic08')==(256,256) and sizes.get(b'ic14')==(512,512),'missing Retina icon')
         manifest=z.read(prefix+'_CodeSignature/CodeResources')
         sealed=plistlib.loads(manifest)['files2']
         check({'Resources/Linkrocket.icns','Resources/geoip.dat','Resources/geosite.dat','Resources/licenses/Hiddify-App.md','Resources/licenses/Hiddify-Core.md','Resources/licenses/Xray-Core.txt'}<=set(sealed),'resources')

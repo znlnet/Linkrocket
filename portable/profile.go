@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -23,12 +24,13 @@ import (
 
 type object = map[string]any
 type Node struct {
-	Name string
-	Host string
-	Port string
-	Raw  json.RawMessage
-	Star bool
-	MS   int
+	Name       string
+	Host       string
+	Port       string
+	Raw        json.RawMessage
+	Star       bool
+	MS         int
+	StandardWS bool `json:",omitempty"`
 }
 type Profile struct {
 	ID, Name, URL string
@@ -207,8 +209,8 @@ func downloadWith(ctx context.Context, link string, transport http.RoundTripper)
 	return b, nil
 }
 
-// VLESS links from some providers specify a WebSocket Host on a numeric
-// edge but omit sni. The parser then uses the IP as the certificate name.
+// When a WebSocket share link has a Host but no explicit SNI, use that
+// virtual host for TLS even when the edge address is a DNS alias.
 // Normalize only unambiguous TLS links before parsing. Never override sni,
 // weaken certificate validation, or use an HTTP Host as a REALITY identity.
 func normalizeTLSName(link string, u *url.URL) string {
@@ -228,7 +230,7 @@ func normalizeTLSName(link string, u *url.URL) string {
 			}
 		}
 	}
-	if name == "" && q.Get("type") == "ws" && net.ParseIP(u.Hostname()) != nil && len(q["host"]) == 1 {
+	if name == "" && q.Get("type") == "ws" && len(q["host"]) == 1 {
 		name = q.Get("host")
 		if host, port, err := net.SplitHostPort(name); err == nil {
 			n, e := strconv.Atoi(port)
@@ -408,12 +410,20 @@ func (t Tools) importProfile(ctx context.Context, p Profile, text string) (Profi
 	if e != nil {
 		return p, e
 	}
-	fav := map[string]bool{}
+	previous := map[string]Node{}
 	for _, n := range p.Nodes {
-		fav[n.Name] = n.Star
+		previous[n.Name] = n
 	}
 	for i, n := range nodes {
-		nodes[i].Star = fav[n.Name]
+		old := previous[n.Name]
+		nodes[i].Star = old.Star
+		if old.StandardWS {
+			// Persisting the profile compacts RawMessage. Ignore JSON whitespace
+			// on refresh but never apply a preference to a different outbound.
+			prior, err1 := json.Marshal(old.Raw)
+			incoming, err2 := json.Marshal(n.Raw)
+			nodes[i].StandardWS = err1 == nil && err2 == nil && bytes.Equal(prior, incoming)
+		}
 	}
 	if p.Name == "" {
 		if p.URL != "" {

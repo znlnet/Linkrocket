@@ -50,10 +50,13 @@ jobs:
           flutter test --no-pub test/linkrocket/desktop_test.dart
           flutter build web --no-pub --release --no-web-resources-cdn --no-wasm-dry-run --target lib/portable.dart
           python3 tool/package_portable.py
+          dart run tool/macos_icon.dart
       - uses: actions/upload-artifact@v4
         with:
           name: offline-ui
-          path: portable/ui.html
+          path: |
+            portable/ui.html
+            portable/Linkrocket.icns
           if-no-files-found: error
           retention-days: 1
 
@@ -95,7 +98,9 @@ jobs:
         working-directory: portable
         run: |
           go vet ./...
-          go test -race -run '^TestUpdate' -count=1 .
+          go test -race -run '^Test(Update|WebSocketSettingsScope)' -count=1 .
+          cc -std=c11 -Wall -Werror macos/tests/window.c -o "$RUNNER_TEMP/test-window"
+          "$RUNNER_TEMP/test-window"
       - name: Build, ad hoc sign and verify both architectures
         run: |
           set -euo pipefail

@@ -10,6 +10,14 @@ import 'package:hiddify/features/linkrocket/nodes.dart';
 import 'package:hiddify/features/linkrocket/qr.dart';
 import 'package:http/http.dart' as http;
 
+@JS('webkit.messageHandlers.linkrocketSidebar.postMessage')
+external JSPromise<JSString> _sidebar(JSString intent);
+
+Future<bool> _resizeMac(bool compact) async {
+  final reply = await _sidebar((compact ? 'compact' : 'expand').toJS).toDart;
+  return reply.toDart == 'resized';
+}
+
 @JS('rocketSession')
 external String get _token;
 
@@ -239,6 +247,7 @@ class _PortableState extends State<Portable> {
         network: network,
         systemProxy: systemProxy,
         clientVersion: clientVersion,
+        resizeWindow: clientVersion == null ? null : _resizeMac,
         checkUpdate: clientVersion == null ? null : () => call('checkUpdate'),
         proxyWindow: () => call('browser'),
         add: (data) async {

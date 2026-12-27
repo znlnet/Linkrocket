@@ -28,22 +28,6 @@ def download(cache):
             tmp.replace(f)
         if sha(f)!=sha256: raise ValueError('Unexpected archive contents: '+name)
 
-def icon(out):
-    # Repackage the existing PNG icon variants without modifying their pixels.
-    ico=(ROOT/'windows/runner/resources/app_icon.ico').read_bytes()
-    parts=[]
-    tags={16:b'icp4',32:b'icp5',64:b'icp6',128:b'ic07',256:b'ic08'}
-    for i in range(struct.unpack_from('<H',ico,4)[0]):
-        off=6+i*16
-        side=ico[off] or 256
-        if side not in tags:continue
-        n,start=struct.unpack_from('<II',ico,off+8)
-        png=ico[start:start+n]
-        if not png.startswith(b'\x89PNG'):raise ValueError('Need a PNG icon')
-        parts.append(struct.pack('>4sI',tags[side],8+n)+png)
-    data=b''.join(parts)
-    out.write_bytes(struct.pack('>4sI',b'icns',8+len(data))+data)
-
 def fat(output,slices):
     # Use a 16 KiB boundary for both input architectures.
     with output.open('wb') as f:
@@ -81,7 +65,7 @@ def build(cache,out,temp):
         NSHumanReadableCopyright=f'Linkrocket {VERSION} · Based on Hiddify App & Core 5.9.15 · Xray Core 26.12.22')
     (contents/'Info.plist').write_bytes(plistlib.dumps(plist))
     compile_rules(cache/'routing',res)
-    icon(res/'Linkrocket.icns')
+    shutil.copyfile(ROOT/'portable/Linkrocket.icns',res/'Linkrocket.icns')
     ui=(ROOT/'portable/ui.html').read_bytes()
     if len(ui)<1000000 or b'rocketSession' not in ui:raise ValueError('Missing desktop Flutter UI')
     for arch,goarch,xname in [('x86_64','amd64','64'),('aarch64','arm64','arm64-v8a')]:

@@ -1,4 +1,4 @@
-# Linkrocket 0.2.5 · macOS 测试版
+# Linkrocket 0.2.6 · macOS 测试版
 
 请先阅读 [安装和使用说明](使用说明.txt)。本次先构建通用应用，再按 Apple 芯片和 Intel 分包。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.4 可以直接从菜单栏切换节点、智能分流和全局代理。
 
@@ -10,10 +10,13 @@ Linux 生成离线 Flutter 界面并运行界面测试。打包任务运行更�
 
 0.2.4 及更早版本首次需访问 [Releases](https://github.com/znlnet/Linkrocket/releases) 下载。新版在设置和菜单中提供「检查更新」。发现新版本时先确认下载，完成后在访达选中 ZIP。完全退出旧版后手动解压、替换。可对照 SHA256SUMS.txt 检查下载的文件。
 
-## 0.2.4 连接诊断
+[发布后检查](../../.github/workflows/verify-macos.yml) 在 GitHub 的 Mac 运行器下载两个架构的压缩包，核对 GitHub 的 SHA-256、解压后的签名和架构，再单独记录 Gatekeeper 评估。使用发布包中与运行器架构匹配的解析器和转发器进行本地回环测试。运行器可能排队，结果请查看 Actions。临时签名无法证明开发者身份。
+
+## 0.2.6 连接诊断
 
 - 快速测试不依赖系统代理。菜单「检测当前节点」在用户确认后启动临时 Xray 实例，只配置一个 VLESS 出站，无直连出站，使用随机回环端口。先检查节点 TCP，再通过 HTTP CONNECT 访问固定的 Apple HTTPS 测试页。检查目标证书，不跟随跳转，只返回传输类型、状态码、时间或固定错误提示。并行切换节点时丢弃过时的结果。未取得有效响应时不会用直连结果冒充成功。测试不会修改当前策略与访问记录。
-- 域名和 IP 的处理见 [导入器](../profile.go)。仅当链接缺少明确的 SNI 且 WS 使用数字 IP 时，使用合法的域名 Host 作为 TLS 名称，识别 serverName 别名。保留显式 sni、TLS 验证及原路径。已有节点需要更新订阅或重新导入。没有从旧的出站 JSON 猜测用户原始的安全设置。
+- 域名和 IP 的处理见 [导入器](../profile.go)。仅当 WS + TLS 链接缺少明确的 SNI 时，使用合法的域名 Host 作为 TLS 名称，识别 serverName 别名。保留显式 sni、TLS 验证及原路径。已有节点需要更新订阅或重新导入。没有从旧的出站 JSON 猜测用户原始的安全设置。
+- 已保存节点及策略组中的 WebSocket + TLS 出站在运行时使用 HTTP/1.1。若初次检测返回 D5、D8 或 D9，且 WS 路径中有单个合法的正数 ed 参数，经过确认的检测可以在同一节点上移除该参数再试一次。只有 HTTPS 验证成功才在该节点上记住普通握手偏好。原始配置保留，订阅更改节点参数时重置偏好。
 - 「仅用代理浏览器」记住关闭自动设置系统代理的偏好。独立浏览器改用 SOCKS5 和 TCP，避免与旧版 HTTP 代理浏览器进程共用参数。正常系统模式会复查生效的 HTTP 和 HTTPS 端点。
 - 「本次运行保持系统代理」仅在系统代理已生效时可选。显式暂停时源自浏览器的请求通过本机直连服务转发，真实出口可见。此时程序不使用节点、分流或连接日志。恢复时切回所选节点。故障退出、配置移除和正常退出不会自动开启此模式。系统授权仍由 macOS 控制，程序不保存密码，未安装常驻特权服务。
 
@@ -30,6 +33,10 @@ Linux 生成离线 Flutter 界面并运行界面测试。打包任务运行更�
 
 连接日志按实际出站标签区分直连、指定节点与拦截，默认关闭。地址显示及复制从受保护的控制接口按需读取。请同时阅读 [隐私说明](../../docs/privacy.md)。
 
+## 窗口和图标
+
+AppKit 接收本地主页面的收起或展开请求。收起时保留窗口的左边缘和高度，宽度变为 420 点。展开时恢复上次宽度，并根据当前显示器的可用区域调整位置。全屏时仅切换应用内面板。桌面图标使用项目原有的火箭图案，四边各留约 10% 透明空间。菜单栏图标仍是独立的模板图标。
+
 ## 菜单栏与升级
 
 点击关闭或按 ⌘W 后窗口隐藏，代理继续运行。右上角斜向火箭图标会随本机代理状态改变。菜单通过匿名管道直接控制本机服务，不依赖 WebKit 前台计时器。切换节点的子菜单只使用显示名称和临时选择编号，每 30 项分一组。菜单和主窗口共用同一份选择。切换会重启正在运行的代理，当前连接可能中断。停止状态切换只保存设置。点「显示主窗口」或程序坞图标可恢复窗口。选择「退出 Linkrocket」或按 ⌘Q 会停止本机服务。
@@ -40,7 +47,7 @@ Linux 生成离线 Flutter 界面并运行界面测试。打包任务运行更�
 
 ## 在 Mac 上本地构建
 
-使用 Python 3.11+、Go 1.25 及 Xcode 命令行工具。从源码包内含 `pubspec.yaml` 的目录执行以下命令。脚本下载三个上游核心归档及 rules.lock.json 对应的离线分流源文件并核对 SHA-256。Git 中不包含 `portable/ui.html`。请先按上级 README 中的 Linux 构建流程生成此文件并放在对应路径。
+使用 Python 3.11+、Go 1.25 及 Xcode 命令行工具。从源码包内含 `pubspec.yaml` 的目录执行以下命令。脚本下载三个上游核心归档及 rules.lock.json 对应的离线分流源文件并核对 SHA-256。请先按上级 README 中的 Linux 构建流程生成 `portable/ui.html`，并在 Flutter 依赖安装后运行 `dart run tool/macos_icon.dart` 生成 `portable/Linkrocket.icns`。这两个构建文件均不提交到 Git。
 
 ```sh
 python3 portable/macos/package.py
@@ -68,7 +75,7 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.5-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.6-macOS-Universal.zip
 ```
 
 本次 Apple 芯片 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均检查了可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要。共享逻辑在 Linux 上执行测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
@@ -97,7 +104,7 @@ lsof -nP -iTCP:17890 -sTCP:LISTEN
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.5-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.6-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

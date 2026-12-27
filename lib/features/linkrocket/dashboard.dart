@@ -120,6 +120,7 @@ class RocketView extends StatefulWidget {
     this.systemProxy = '',
     this.clientVersion,
     this.checkUpdate,
+    this.resizeWindow,
     this.demo = false,
     this.loading = false,
     this.mobileCamera = false,
@@ -147,6 +148,7 @@ class RocketView extends StatefulWidget {
   final String systemProxy;
   final String? clientVersion;
   final VoidCallback? checkUpdate;
+  final Future<bool> Function(bool compact)? resizeWindow;
   final ValueChanged<RocketNode> choose;
   final ValueChanged<RocketNode> favorite;
   final ValueChanged<String> remove;
@@ -161,6 +163,77 @@ class RocketView extends StatefulWidget {
 
 class _RocketViewState extends State<RocketView> {
   bool collapsed = false;
+  bool resizing = false;
+  bool get desktopHost => widget.resizeWindow != null;
+
+  Future<void> setCompact(bool compact) async {
+    if (resizing) return;
+    final resize = widget.resizeWindow;
+    if (resize != null && !collapsed) {
+      setState(() => resizing = true);
+      try {
+        if (await resize(compact).timeout(const Duration(seconds: 2))) return;
+      } on Object {
+        // Full screen and older hosts can still toggle the list in the page.
+      } finally {
+        if (mounted) setState(() => resizing = false);
+      }
+      if (!mounted) return;
+    }
+    setState(() {
+      collapsed = compact;
+      if (!compact && MediaQuery.sizeOf(context).width < 790) page = 1;
+    });
+  }
+
+  Widget desktopBody(BuildContext c, bool wide) {
+    // Follow the actual window width while AppKit animates the right edge.
+    // Keep the list laid out at a readable width and clip only its viewport.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth;
+        final mainWidth = math.min(width, math.max(desktopHost ? 420.0 : 0.0, (width - 1) * .47));
+        return TweenAnimationBuilder<double>(
+          duration: MediaQuery.disableAnimationsOf(c) ? Duration.zero : const Duration(milliseconds: 240),
+          curve: Curves.easeInOutCubic,
+          tween: Tween(end: collapsed ? 0 : 1),
+          builder: (context, progress, _) {
+            final panel = (width - mainWidth) * progress;
+            return Row(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 570), child: home(c, wide)),
+                  ),
+                ),
+                if (panel > 1)
+                  SizedBox(
+                    width: panel,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.centerLeft,
+                        minWidth: math.max(360.0, panel),
+                        maxWidth: math.max(360.0, panel),
+                        child: Opacity(
+                          opacity: math.min(1.0, panel / 260),
+                          child: Row(
+                            children: [
+                              VerticalDivider(width: 1, color: line(c)),
+                              Expanded(child: servers(c, true)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   int page = 0;
   int filter = 0;
   int sort = 0;
@@ -260,6 +333,7 @@ class _RocketViewState extends State<RocketView> {
     final theme = Theme.of(c);
     final bg = night(c) ? darkBg : lightBg;
     final wide = MediaQuery.sizeOf(c).width >= 790;
+    final desktop = wide || (desktopHost && page == 0);
     return Theme(
       data: theme.copyWith(
         colorScheme: theme.colorScheme.copyWith(primary: accent(c), onSurface: ink(c), surface: paper(c)),
@@ -340,21 +414,8 @@ class _RocketViewState extends State<RocketView> {
                       ),
 
                     Expanded(
-                      child: wide
-                          ? collapsed
-                                ? Center(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(maxWidth: 570),
-                                      child: home(c, true),
-                                    ),
-                                  )
-                                : Row(
-                                    children: [
-                                      Expanded(flex: 47, child: home(c, true)),
-                                      VerticalDivider(width: 1, color: line(c)),
-                                      Expanded(flex: 53, child: servers(c, true)),
-                                    ],
-                                  )
+                      child: wide || resizing
+                          ? desktopBody(c, wide)
                           : page == 0
                           ? home(c, false)
                           : servers(c, false),
@@ -365,7 +426,7 @@ class _RocketViewState extends State<RocketView> {
               ),
             ),
           ),
-          bottomNavigationBar: wide
+          bottomNavigationBar: desktop
               ? null
               : DecoratedBox(
                   decoration: BoxDecoration(
@@ -452,18 +513,18 @@ class _RocketViewState extends State<RocketView> {
             )
           else
             IconButton(tooltip: '日志与策略', onPressed: showNetwork, icon: const Icon(Icons.article_outlined)),
-        if (wide)
+        if (wide || desktopHost)
           IconButton(
-            tooltip: collapsed ? '展开节点列表' : '收起节点列表',
-            onPressed: () => setState(() => collapsed = !collapsed),
-            icon: Icon(collapsed ? Icons.view_sidebar_outlined : Icons.view_sidebar_rounded, color: ink(c)),
+            tooltip: collapsed || !wide ? '展开节点列表' : '收起节点列表',
+            onPressed: resizing ? null : () => setCompact(wide && !collapsed),
+            icon: Icon(collapsed || !wide ? Icons.view_sidebar_outlined : Icons.view_sidebar_rounded, color: ink(c)),
           ),
         IconButton(
           tooltip: night(c) ? '浅色模式' : '深色模式',
           icon: Icon(night(c) ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined, color: ink(c)),
           onPressed: () => widget.setTheme(night(c) ? ThemeMode.light : ThemeMode.dark),
         ),
-        if (wide)
+        if (wide || desktopHost)
           IconButton(
             tooltip: '设置',
             icon: Icon(Icons.settings_outlined, color: ink(c)),
@@ -555,7 +616,11 @@ class _RocketViewState extends State<RocketView> {
                               return;
                             }
                             if (!wide) {
-                              setState(() => page = 1);
+                              if (desktopHost) {
+                                unawaited(setCompact(false));
+                              } else {
+                                setState(() => page = 1);
+                              }
                               return;
                             }
                             setState(() {

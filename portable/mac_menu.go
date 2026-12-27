@@ -271,7 +271,8 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 					node := *n
 					source := a.c.Source
 					a.mu.Unlock()
-					notice, err = checkNode(ctx, a.t, node, checkURL, nil)
+					var standard bool
+					notice, standard, err = probeTransport(ctx, a.t, node, checkURL, nil)
 					a.mu.Lock()
 					current := a.c.current()
 					if current == nil || a.c.Source != source || a.c.Tag != node.Name || string(current.Raw) != string(node.Raw) {
@@ -280,6 +281,12 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 						err = errors.New(transportName(node) + " · " + err.Error())
 					} else {
 						notice = transportName(node) + " · " + notice
+						if standard {
+							err = a.rememberStandardWS()
+							if err == nil {
+								notice += " 已为此节点记住普通 WebSocket 握手，下次连接生效。"
+							}
+						}
 					}
 				}
 			} else if c.op == 'N' {

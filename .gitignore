@@ -82,6 +82,7 @@ windows/sign.cer
 
 # Rebuilt by tool/package_portable.py and portable/package.py
 /portable/ui.html
+/portable/Linkrocket.icns
 /portable/*.syso
 /portable/*.exe
 /android/app/libs/*.aar

@@ -140,3 +140,42 @@ func checkNode(parent context.Context, t Tools, n Node, endpoint string, trust *
 	}
 	return "", errors.New("D9  节点端口可达，但未收到有效 HTTPS 响应。请核对协议与认证参数、订阅有效期，或更换节点对比。")
 }
+
+// This is only called from the user-confirmed menu diagnostic. An incompatible
+// WebSocket early-data upgrade can look exactly like a generic D9 failure.
+func probeTransport(ctx context.Context, t Tools, n Node, endpoint string, trust *tls.Config) (string, bool, error) {
+	notice, err := checkNode(ctx, t, n, endpoint, trust)
+	if err == nil || n.StandardWS || ctx.Err() != nil {
+		return notice, false, err
+	}
+	code, _, _ := strings.Cut(err.Error(), " ")
+	if code != "D5" && code != "D8" && code != "D9" {
+		return "", false, err
+	}
+	var ob struct{ StreamSettings object }
+	if json.Unmarshal(n.Raw, &ob) != nil || !stripEarlyData(ob.StreamSettings) {
+		return "", false, err
+	}
+	n.StandardWS = true
+	second, failure := checkNode(ctx, t, n, endpoint, trust)
+	if failure != nil {
+		return "", false, fmt.Errorf("%w 普通 WebSocket 握手也未通过，原配置已保留。", err)
+	}
+	return second, true, nil
+}
+
+// The caller holds App.mu and checks the source, tag and original outbound
+// again after both probes. Never restart the active connection from a test.
+func (a *App) rememberStandardWS() error {
+	next := a.c.clone()
+	node := next.current()
+	if node == nil {
+		return invalid
+	}
+	node.StandardWS = true
+	if err := next.persist(a.t.Dir); err != nil {
+		return errors.New("普通握手已通过，但偏好保存失败，请检查本地存储。")
+	}
+	a.c = next
+	return nil
+}

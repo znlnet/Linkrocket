@@ -24,7 +24,8 @@ func TestWebSocketEdgeSNI(t *testing.T) {
 		{"192.0.2.1", "host=cdn.example.com", "cdn.example.com"},
 		{"[2001:db8::1]", "host=cdn.example.com%3A443", "cdn.example.com"},
 		{"192.0.2.1", "host=cdn.example.com&sni=tls.example.net", "tls.example.net"},
-		{"origin.example.net", "host=cdn.example.com", "origin.example.net"},
+		{"origin.example.net", "host=cdn.example.com", "cdn.example.com"},
+		{"origin.example.net", "host=cdn.example.com&sni=origin.example.net", "origin.example.net"},
 		{"192.0.2.1", "host=cdn.example.com&serverName=explicit.example.org", "explicit.example.org"},
 	} {
 		v := "vless://" + uuid + "@" + tc.server + ":443?type=ws&security=tls&" + tc.query + "&path=%2Fvless%3Fed%3D2048#WS"
@@ -214,5 +215,31 @@ func TestBrowserFailureDoesNotStartSystemProxy(t *testing.T) {
 	send(t, a, Action{Op: "add", Text: testLink("127.0.0.1:55555", "test")})
 	if a.menuAction(context.Background(), &menuCommand{op: 'W'}, "") == nil || a.run != nil || a.standby != nil {
 		t.Fatal("browser failure left a listener")
+	}
+}
+
+func TestWebSocketSettingsScope(t *testing.T) {
+	for _, pair := range []struct{ network, security string }{
+		{"ws", "tls"}, {"ws", "none"}, {"grpc", "tls"}, {"tcp", "reality"}, {"xhttp", "tls"},
+	} {
+		tls := object{"alpn": []string{"h2", "http/1.1"}, "serverName": "other.invalid", "fingerprint": "chrome", "allowInsecure": false}
+		ws := object{"path": "/ws?one=%2F&ed=2048&sig=two%20words", "host": "service.invalid"}
+		ob := object{"streamSettings": object{"network": pair.network, "security": pair.security, "tlsSettings": tls, "wsSettings": ws}}
+		before, _ := json.Marshal(ob)
+		webSocketTLS(ob, true)
+		after, _ := json.Marshal(ob)
+		if pair.network == "ws" && pair.security == "tls" {
+			if strings.Join(tls["alpn"].([]string), ",") != "http/1.1" || tls["serverName"] != "other.invalid" || tls["allowInsecure"] != false || tls["fingerprint"] != "chrome" || ws["path"] != "/ws?one=%2F&sig=two%20words" || ws["host"] != "service.invalid" {
+				t.Error("lost TLS or request settings")
+			}
+		} else if string(before) != string(after) {
+			t.Error("unrelated transport changed")
+		}
+	}
+	for _, path := range []string{"/ignore", "/x?ed=0", "/x?ed=bad", "/x?ed=3&ed=4", "/ws?foo=ed=5"} {
+		ws := object{"path": path}
+		if stripEarlyData(object{"network": "ws", "security": "tls", "wsSettings": ws}) || ws["path"] != path {
+			t.Error("unexpected early data change", path)
+		}
 	}
 }
