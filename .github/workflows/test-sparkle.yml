@@ -1,0 +1,34 @@
+name: Test two Sparkle upgrades
+on:
+  workflow_dispatch:
+  push:
+    branches: [linkrocket]
+    paths:
+      - .github/workflows/test-sparkle.yml
+      - portable/macos/Update.h
+      - portable/macos/signing.py
+      - portable/macos/tests/upgrade.py
+      - portable/macos/tests/update.m
+      - portable/macos/fetch-sparkle.sh
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    if: github.repository == 'znlnet/Linkrocket'
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test two signed updates and restarts on loopback
+        run: |
+          set -euo pipefail
+          python3 -m pip install --only-binary=:all: cryptography==50.0.0
+          bash portable/macos/fetch-sparkle.sh "$RUNNER_TEMP/sparkle"
+          python3 portable/macos/tests/upgrade.py "$RUNNER_TEMP/sparkle"
