@@ -263,11 +263,15 @@ void main() {
       if (!mobile) {
         await show(mode: 'held', phase: Phase.connected);
         await t.pump();
-        expect(find.text('已保持系统代理，断开将直连'), findsOneWidget);
+        expect(find.text('暂停时保留系统代理'), findsOneWidget);
+        expect(find.text('点击暂停后直连'), findsOneWidget);
+        expect(find.bySemanticsLabel('暂停节点并直连'), findsOneWidget);
         expect(find.text('系统代理已启动'), findsOneWidget);
         await show(mode: 'paused');
         await t.pumpAndSettle();
         expect(find.text('已暂停 · 直连'), findsOneWidget);
+        expect(find.text('直连时网站可见本机出口 IP'), findsOneWidget);
+        expect(find.bySemanticsLabel('恢复节点代理'), findsOneWidget);
         expect(find.text('系统代理已启动'), findsNothing);
         expect(find.text('已暂停节点，流量直连'), findsOneWidget);
       }

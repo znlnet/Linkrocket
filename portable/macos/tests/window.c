@@ -4,8 +4,30 @@ typedef struct {
     struct {double width, height;} size;
 } NSRect;
 #include "../WindowSizing.h"
+#include "../ProxySession.h"
 
 int main(void) {
+    int live = Running | Hold | Selected | Smart;
+    int idle = Paused | Hold | Selected | Smart;
+    assert(proxyFeedback(Running,1,1,1)=='h');
+    assert(proxyFeedback(idle,1,1,1)=='h');
+    assert(proxyFeedback(Running,1,1,0)=='y');
+    assert(proxyFeedback(Running,0,1,1)=='n');
+    assert(proxyFeedback(Running,1,0,1)=='n');
+    assert(proxyFeedback(Selected,1,1,1)=='a');
+    assert(proxyChange(-1,Selected,1,0)==ProxyUnchanged);
+    assert(proxyChange(Selected,Running,1,0)==ProxyEnable);
+    assert(proxyChange(Running,live,1,1)==ProxyUnchanged);
+    for (int i=0; i<20; ++i) {
+        assert(proxyChange(live,idle,1,1)==ProxyUnchanged);
+        assert(proxyChange(idle,idle,1,1)==ProxyUnchanged);
+        assert(proxyChange(idle,live,1,1)==ProxyUnchanged);
+    }
+    assert(proxyChange(live,Selected,1,1)==ProxyRestore);
+    assert(proxyChange(idle,Selected,1,1)==ProxyRestore);
+    assert(proxyChange(idle,Selected,1,0)==ProxyUnchanged);
+    assert(proxyChange(Selected,Running,0,0)==ProxyUnchanged);
+
     double saved=0;
     NSRect frame={{120,70},{1040,740}}, visible={{0,30},{1440,870}};
     assert(sidebarFrame(&frame,visible,1,&saved));

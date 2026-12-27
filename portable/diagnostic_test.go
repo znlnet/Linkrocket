@@ -145,17 +145,20 @@ func TestExplicitHoldAndRelease(t *testing.T) {
 	send(t, a, Action{Op: "add", Text: testLink("127.0.0.1:55555", "test")})
 	send(t, a, Action{Op: "start"})
 	menu := func(op byte) error { return a.menuAction(context.Background(), &menuCommand{op: op}, "") }
-	if menu('H') == nil {
+	if !a.macProxyFeedback('n') || a.hold {
 		t.Fatal("cannot hold a local-only session")
 	}
-	a.systemProxy = "active"
-	if menu('H') != nil || a.status()["systemProxy"] != "held" {
+	if !a.macProxyFeedback('h') || a.status()["systemProxy"] != "held" {
 		t.Fatal("missing confirmation")
 	}
 	for i := 0; i < 2; i++ {
 		send(t, a, Action{Op: "stop"})
 		if a.status()["systemProxy"] != "paused" || a.run != nil || a.menuFlags(false)&menuPaused == 0 {
 			t.Fatal("standby not signalled")
+		}
+		before := a.standby
+		if menu('D') != nil || a.standby != before {
+			t.Fatal("stale stop should not release or restart standby")
 		}
 		send(t, a, Action{Op: "record", Value: true})
 		if a.standby == nil {
@@ -180,7 +183,7 @@ func TestExplicitHoldAndRelease(t *testing.T) {
 			}
 		}
 	}
-	if menu('F') != nil || a.standby != nil || a.hold {
+	if menu('X') != nil || a.standby != nil || a.hold {
 		t.Fatal("not released")
 	}
 	l, err := net.Listen("tcp4", proxyAddr)
@@ -193,11 +196,8 @@ func TestExplicitHoldAndRelease(t *testing.T) {
 func TestNoFallbackOnEngineExit(t *testing.T) {
 	a := testApp(t)
 	send(t, a, Action{Op: "add", Text: testLink("127.0.0.1:55555", "offline")})
-	a.systemProxy = "active"
 	send(t, a, Action{Op: "start"})
-	if err := a.menuAction(context.Background(), &menuCommand{op: 'H'}, ""); err != nil {
-		t.Fatal(err)
-	}
+	a.macProxyFeedback('h')
 	if err := a.run.process.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-# Linkrocket 0.2.9 · macOS 测试版
+# Linkrocket 0.2.10 · macOS 测试版
 
 最低系统版本为 macOS 14，应用 ID 为 `dev.linkrocket.portable`。请先阅读 [安装和使用说明](使用说明.txt)。
 
@@ -27,7 +27,7 @@
 - 域名和 IP 的处理见 [导入器](../profile.go)。仅当 WS + TLS 链接缺少明确的 SNI 时，使用合法的域名 Host 作为 TLS 名称，识别 serverName 别名。保留显式 sni、TLS 验证及原路径。已有节点需要更新订阅或重新导入。没有从旧的出站 JSON 猜测用户原始的安全设置。
 - 已保存节点及策略组中的 WebSocket + TLS 出站在运行时使用 HTTP/1.1。若初次检测返回 D5、D8 或 D9，且 WS 路径中有单个合法的正数 ed 参数，经过确认的检测可以在同一节点上移除该参数再试一次。只有 HTTPS 验证成功才在该节点上记住普通握手偏好。原始配置保留，订阅更改节点参数时重置偏好。
 - 「仅用代理浏览器」记住关闭自动设置系统代理的偏好。独立浏览器改用 SOCKS5 和 TCP，避免与旧版 HTTP 代理浏览器进程共用参数。正常系统模式会复查生效的 HTTP 和 HTTPS 端点。
-- 「本次运行保持系统代理」仅在系统代理已生效时可选。显式暂停时源自浏览器的请求通过本机直连服务转发，真实出口可见。此时程序不使用节点、分流或连接日志。恢复时切回所选节点。故障退出、配置移除和正常退出不会自动开启此模式。系统授权仍由 macOS 控制，程序不保存密码，未安装常驻特权服务。
+- 「暂停时保留系统代理」默认开启，只在应用已接管并核实系统代理时生效。可在连接前或连接时取消勾选，偏好会保留。显式暂停时源自浏览器的请求通过本机直连服务转发，真实出口可见。此时程序不使用节点、分流或连接日志。恢复时切回所选节点。点「完全断开并还原」会先还原系统设置，再释放本机端口。取消还原授权时请留意当前状态。故障退出、配置移除和正常退出不会自动开启此模式。系统授权仍由 macOS 控制，程序不保存密码，未安装常驻特权服务。
 
 ## 组成
 
@@ -84,7 +84,7 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.9-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.10-macOS-Universal.zip
 ```
 
 本次 Apple 芯片 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均检查了可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要。共享逻辑在 Linux 上执行测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
@@ -100,7 +100,7 @@ spctl --assess --type execute --verbose=4 /Applications/Linkrocket.app
 
 1. 确认启动、窗口缩放、深浅主题、键盘粘贴及二维码图片导入。新装及升级后确认启动不触发钥匙串提示。验证可手动恢复，取消后仍能重新导入订阅。
 2. 用自有测试节点验证实际出口、智能分流和断开后的恢复。将主窗口最小化，再恢复检查状态。
-3. 打开代理后关闭主窗口，确认菜单栏仍可操作、本地代理持续运行。从菜单切换两次节点和代理模式，点程序坞图标恢复窗口并核对选中项，再按 ⌘Q，确认进程退出、本地端口释放。
+3. 确认系统代理已生效，主窗口和菜单各暂停、恢复一次。确认状态在「系统代理已启动」和「已暂停 · 直连」间切换，系统网页代理保持指向本机。检查「完全断开并还原」能恢复原设置并释放端口。重新连接后关闭主窗口，确认菜单栏仍可操作、本地代理持续运行。从菜单切换两次节点和代理模式，点程序坞图标恢复窗口并核对选中项，再按 ⌘Q，确认进程退出、本地端口释放。
 
 ```sh
 lsof -nP -iTCP:17890 -sTCP:LISTEN
@@ -113,7 +113,7 @@ lsof -nP -iTCP:17890 -sTCP:LISTEN
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.9-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.10-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

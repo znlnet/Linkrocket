@@ -267,3 +267,38 @@ func TestMacStatusFeedback(t *testing.T) {
 		}
 	}
 }
+
+func TestMacPausePreferenceAndFullStop(t *testing.T) {
+	a := testApp(t)
+	send(t, a, Action{Op: "add", Text: testLink("127.0.0.1:55555", "local")})
+	play := func(cmds string) string {
+		var out bytes.Buffer
+		a.serveMacMenu(context.Background(), strings.NewReader(cmds), &out, "")
+		return out.String()
+	}
+	// Before Cocoa acknowledges both endpoints, or if the user opted out,
+	// stop must release the listener instead of switching it to direct.
+	for _, cmds := range []string{"CnD", "CyD", "ChyD"} {
+		play(cmds)
+		if a.hold || a.run != nil || a.standby != nil {
+			t.Fatalf("unexpected hold for %s", cmds)
+		}
+	}
+	// One effective-proxy acknowledgement covers subsequent resume cycles.
+	out := play("ChDCD")
+	if a.standby == nil || !a.hold || a.run != nil || strings.Count(out, "=58 ") != 2 {
+		t.Fatalf("pause did not keep the endpoint: %q", out)
+	}
+	play("X")
+	if a.standby != nil || a.run != nil || a.hold {
+		t.Fatal("full disconnect did not release standby")
+	}
+	play("ChX")
+	if a.standby != nil || a.run != nil || a.hold {
+		t.Fatal("full disconnect did not release active connection")
+	}
+	play("ChDn")
+	if a.standby != nil || a.run != nil || a.hold {
+		t.Fatal("kept a direct listener after system proxy was lost")
+	}
+}

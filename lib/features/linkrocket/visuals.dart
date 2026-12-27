@@ -78,7 +78,8 @@ class _Elapsed extends StatelessWidget {
 }
 
 class _Orb extends StatefulWidget {
-  const _Orb({required this.size, required this.phase, required this.onTap});
+  const _Orb({required this.size, required this.phase, required this.onTap, this.action});
+  final String? action;
   final double size;
   final Phase phase;
   final VoidCallback onTap;
@@ -209,7 +210,7 @@ class _OrbState extends State<_Orb> with SingleTickerProviderStateMixin {
                   ),
                   child: Semantics(
                     button: true,
-                    label: idle ? '连接' : '断开连接',
+                    label: widget.action ?? (idle ? '连接' : '断开连接'),
                     child: InkWell(
                       customBorder: const CircleBorder(),
                       onTap: widget.onTap,

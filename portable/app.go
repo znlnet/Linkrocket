@@ -110,6 +110,10 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		}
 	}
 	if r.Op == "stop" {
+		// A repeated stop from an out-of-date window is still just a pause.
+		if a.standby != nil {
+			return nil
+		}
 		// Only an explicit disconnect may enter direct standby. A failure,
 		// quit, removal, or engine crash must never trigger this fallback.
 		standby := a.hold && a.systemProxy == "active" && a.run != nil

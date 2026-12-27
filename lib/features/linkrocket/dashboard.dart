@@ -407,7 +407,7 @@ class _RocketViewState extends State<RocketView> {
                               Text(switch (widget.systemProxy) {
                                 'active' => '系统网页代理已开启',
                                 'paused' => '已暂停节点，流量直连',
-                                'held' => '已保持系统代理，断开将直连',
+                                'held' => '暂停时保留系统代理',
                                 'auto' => '连接时自动设置系统代理',
                                 'local' => '仅本地代理',
                                 _ => '仅代理已配置的应用',
@@ -552,10 +552,12 @@ class _RocketViewState extends State<RocketView> {
   Widget home(BuildContext c, bool wide) {
     final n = widget.selected;
     final p = widget.phase;
+    final pause = widget.systemProxy == 'held';
+    final resume = widget.systemProxy == 'paused';
     final label = switch (p) {
-      Phase.idle => widget.systemProxy == 'paused' ? '已暂停 · 直连' : '未连接',
+      Phase.idle => resume ? '已暂停 · 直连' : '未连接',
       Phase.starting => '连接中',
-      Phase.stopping => '正在断开',
+      Phase.stopping => pause ? '正在暂停' : '正在断开',
       Phase.connected =>
         widget.proxyWindow == null
             ? '已连接'
@@ -607,13 +609,35 @@ class _RocketViewState extends State<RocketView> {
                         ],
                       ),
                       const SizedBox(height: 5),
-                      _Elapsed(widget.when, wide),
+                      if (resume)
+                        Text('直连时网站可见本机出口 IP', style: face(14, FontWeight.w500, hint(c)))
+                      else if (pause && p == Phase.connected)
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          alignment: WrapAlignment.center,
+                          spacing: 10,
+                          children: [
+                            _Elapsed(widget.when, wide),
+                            Text('点击暂停后直连', style: face(14, FontWeight.w500, hint(c))),
+                          ],
+                        )
+                      else
+                        _Elapsed(widget.when, wide),
                     ],
                   ),
                 ),
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: gap),
-                  child: _Orb(size: size, phase: p, onTap: widget.sources.isEmpty ? adding : widget.toggle),
+                  child: _Orb(
+                    size: size,
+                    phase: p,
+                    onTap: widget.sources.isEmpty ? adding : widget.toggle,
+                    action: resume
+                        ? '恢复节点代理'
+                        : pause
+                        ? '暂停节点并直连'
+                        : null,
+                  ),
                 ),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: margin),

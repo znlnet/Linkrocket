@@ -82,17 +82,10 @@ func (a *App) menuAction(ctx context.Context, c *menuCommand, legacy string) err
 		return a.handle(ctx, Action{Op: "start"})
 	case 'D':
 		return a.handle(ctx, Action{Op: "stop"})
-	case 'H':
-		if a.run == nil || a.systemProxy != "active" {
-			return errors.New("请先启动系统代理")
-		}
-		a.hold = true
-		return nil
-	case 'F':
+	case 'X':
+		// The host has already restored the previous proxy settings.
 		a.hold = false
-		if a.standby != nil {
-			a.stop()
-		}
+		a.stop()
 		return nil
 	case 'W':
 		started := a.run == nil
@@ -183,6 +176,26 @@ func (menu *nodeMenu) selectNode(ctx context.Context, a *App, token string) erro
 	return a.handle(ctx, action)
 }
 
+// Native feedback is separate from user actions. The Cocoa host sends
+// 'h' only when its own endpoints are in effect and pause is enabled.
+func (a *App) macProxyFeedback(op byte) bool {
+	switch op {
+	case 'h', 'y':
+		a.systemProxy = "active"
+	case 'n':
+		a.systemProxy = "local"
+	case 'a':
+		a.systemProxy = "auto"
+	default:
+		return false
+	}
+	a.hold = op == 'h' && (a.run != nil || a.standby != nil)
+	if !a.hold && a.standby != nil {
+		a.stop()
+	}
+	return true
+}
+
 func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, legacy string) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -228,14 +241,7 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 			a.mu.Lock()
 			var err error
 			// Native system settings are acknowledged independently of menu actions.
-			if c.op == 'y' || c.op == 'n' || c.op == 'a' {
-				if c.op != 'y' {
-					a.hold = false
-					if a.standby != nil {
-						a.stop()
-					}
-				}
-				a.systemProxy = map[byte]string{'y': "active", 'n': "local", 'a': "auto"}[c.op]
+			if a.macProxyFeedback(c.op) {
 				a.mu.Unlock()
 				continue
 			}

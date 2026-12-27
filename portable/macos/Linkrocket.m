@@ -8,6 +8,7 @@
 #import <SystemConfiguration/SystemConfiguration.h>
 #endif
 #include "WindowSizing.h"
+#include "ProxySession.h"
 #include <sys/wait.h>
 #include <spawn.h>
 #include <unistd.h>
@@ -156,7 +157,6 @@ static NSMenuItem *groupItem;
 static id menuHost;
 static BOOL pending;
 static int menuFlags = -1;
-enum { Running = 1, Selected = 2, Legacy = 4, Smart = 8, Paused = 16, Hold = 32 };
 
 static void messageBox(NSString *title, NSString *detail) {
     [app activateIgnoringOtherApps:YES];
@@ -171,6 +171,12 @@ static void messageBox(NSString *title, NSString *detail) {
 #include "RocketIcon.h"
 static NSMenuItem *autoItem,*recoverItem,*testItem,*quickItem,*holdItem;
 static BOOL testing;
+// This is only a stop preference. Never restore a live connection or
+// a standby service automatically when the app starts.
+static NSString *const restoreOnStopKey=@"LRRestoreOnStop";
+static BOOL keepOnPause(void) {
+    return ![[NSUserDefaults standardUserDefaults] boolForKey:restoreOnStopKey];
+}
 static BOOL agree(NSString *title, NSString *detail, NSString *action) {
     [app activateIgnoringOtherApps:YES];
     NSAlert *alert=[NSAlert new];
@@ -200,18 +206,20 @@ static void updateStatus(void) {
     if (paused) state=@"节点已暂停 · 流量直连";
     if (pending) state=testing ? @"正在检测节点 HTTPS…" : @"Linkrocket · 正在处理…";
     static char reported;
-    char status=effective && (running || paused) ? 'y' : automaticProxy() && !running && !paused ? 'a' : 'n';
+    char status=proxyFeedback(menuFlags,effective,automaticProxy(),keepOnPause());
     if (ready && !quitting && status!=reported && write(controlFD,&status,1)==1) reported=status;
     [summaryItem setTitle:state];
     [autoItem setState:automaticProxy() ? 1 : 0];
-    [autoItem setEnabled:ready && !pending && !changing && !hold];
-    [holdItem setState:hold ? 1 : 0];
-    [holdItem setEnabled:ready && !pending && !changing && (hold || (running && effective))];
+    [autoItem setEnabled:ready && !pending && !changing && !paused];
+    [holdItem setState:keepOnPause() ? 1 : 0];
+    [holdItem setEnabled:ready && !pending && !changing && !paused && automaticProxy()];
     [testItem setEnabled:selected && !pending && !changing];
     [quickItem setEnabled:selected && !running && !paused && !pending && !changing && !lastProxy()];
-    [recoverItem setHidden:!ready || !lastProxy() || ((running || paused) && applied && automaticProxy())];
+    [recoverItem setTitle:((running || paused) && applied) ? @"完全断开并还原" : @"恢复系统代理"];
+    [recoverItem setHidden:!ready || !lastProxy()];
+    [recoverItem setEnabled:ready && !pending && !changing];
     [toggleItem setTitle:paused ? @"恢复节点代理" : running ? (hold ? @"暂停节点并直连" : @"断开连接") : (selected ? @"连接当前节点" : @"打开窗口添加节点…")];
-    [toggleItem setEnabled:ready && !pending];
+    [toggleItem setEnabled:ready && !pending && !changing];
     [browserItem setEnabled:running && !pending];
     [nodesItem setEnabled:selected && !pending];
     [modeItem setEnabled:ready && !pending];
@@ -254,7 +262,7 @@ static void installStatusItem(id host) {
     [modes release];
     [menu addItem:[NSMenuItem separatorItem]];
     autoItem=entry(menu,@"自动设置系统代理",@selector(automatic:),host);
-    holdItem=entry(menu,@"本次运行保持系统代理",@selector(holdProxy:),host);
+    holdItem=entry(menu,@"暂停时保留系统代理",@selector(holdProxy:),host);
     recoverItem=entry(menu,@"恢复系统代理",@selector(recoverProxy:),host);
     browserItem=entry(menu,@"打开代理浏览器",@selector(openBrowser:),host);
     restoreItem=entry(menu,@"从旧版恢复配置…",@selector(restoreLegacy:),host);
@@ -374,16 +382,17 @@ static void handleLine(void) {
     char *end=NULL;
     long value=strtol(line+1,&end,10);
     if (end==line+1 || value<0 || value>63 || (*end && *end!=' ')) return;
-    BOOL first=menuFlags<0;
-    BOOL wasRunning=!first && (menuFlags & (Running|Paused));
+    int before=menuFlags;
     menuFlags=(int)value;
-    BOOL running=(menuFlags & (Running|Paused))!=0;
-    if (first && lastProxy()) {
+    if (before<0 && lastProxy()) {
         checkRecovery();
         if (lastProxy()) setSystemProxy(NO);
     }
-    if (running && !wasRunning && automaticProxy()) setSystemProxy(YES);
-    if (wasRunning && !running && applied) setSystemProxy(NO);
+    switch (proxyChange(before,menuFlags,automaticProxy(),applied)) {
+        case ProxyEnable: setSystemProxy(YES); break;
+        case ProxyRestore: setSystemProxy(NO); break;
+        case ProxyUnchanged: break;
+    }
     if (line[0]!='@') {pending=NO;testing=NO;}
     updateStatus();
     if ((line[0]=='-' || line[0]=='+') && *end==' ') {
@@ -457,23 +466,29 @@ static void handleLine(void) {
     sendCommand("W",1);
 }
 - (void)holdProxy:(id)sender {
-    if (pending || changing || menuFlags<0) return;
-    if (menuFlags & Hold) {sendCommand("F",1);return;}
-    if (!(menuFlags & Running) || !effectiveProxy()) return;
-    if (!agree(@"本次运行保持系统代理", @"暂停后，使用系统代理的应用会经本机端口直接联网，网站能看到你的真实出口 IP。恢复节点时无需重写网络设置。取消勾选并断开或退出时恢复原设置。此选择不会跨应用启动保留。", @"保持到退出")) return;
-    sendCommand("H",1);
+    if (pending || changing || menuFlags<0 || (menuFlags & Paused) || !automaticProxy()) return;
+    BOOL keep=!keepOnPause();
+    [[NSUserDefaults standardUserDefaults] setBool:!keep forKey:restoreOnStopKey];
+    updateStatus();
 }
 - (void)automatic:(id)sender {
-    if (changing || pending || menuFlags<0) return;
+    if (changing || pending || menuFlags<0 || (menuFlags & Paused)) return;
     BOOL enable=!automaticProxy();
     [[NSUserDefaults standardUserDefaults] setBool:!enable forKey:optOutKey];
-    if (menuFlags & Running) setSystemProxy(enable);
+    if (menuFlags & Running) {
+        setSystemProxy(enable);
+        if (!enable && applied) [[NSUserDefaults standardUserDefaults] setBool:NO forKey:optOutKey];
+    }
     updateStatus();
 }
 - (void)recoverProxy:(id)sender {
-    if (changing || pending || menuFlags<0) return;
+    if (changing || pending || menuFlags<0 || !lastProxy()) return;
+    // Restore first. If the system authorization is cancelled the owned
+    // endpoint must still be listening. X stops both kinds of listener.
+    BOOL disconnect=applied && (menuFlags & (Running|Paused));
     setSystemProxy(NO);
-    updateStatus();
+    if (disconnect && !lastProxy()) sendCommand("X",1);
+    else updateStatus();
 }
 - (void)checkUpdate:(id)sender {
     checkUpdates();
@@ -536,7 +551,12 @@ static void handleLine(void) {
 - (void)poll:(NSTimer*)t {
     if (quitting || changing) return;
     static unsigned probe;
-    if (++probe%20==0 && applied && menuFlags>=0 && (menuFlags & (Running|Paused)) && automaticProxy()) {
+    ++probe;
+    // Applying preferences and observing the resulting active service
+    // may happen on different turns of the run loop. Only re-read here.
+    if (probe%4==0 && applied && menuFlags>=0 && (menuFlags & Running) &&
+        !(menuFlags & Hold) && keepOnPause() && automaticProxy()) updateStatus();
+    if (probe%20==0 && applied && menuFlags>=0 && (menuFlags & (Running|Paused)) && automaticProxy()) {
         NSString *current=primaryService();
         if (current && ![current isEqualToString:[lastProxy() objectForKey:@"service"]]) {
             setSystemProxy(NO);
