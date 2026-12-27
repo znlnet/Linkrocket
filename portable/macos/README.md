@@ -4,9 +4,9 @@
 
 ## 发布与更新
 
-[Release Linkrocket for macOS](../../.github/workflows/release-macos.yml) 只在 znlnet/Linkrocket 的 linkrocket 分支执行。把 [VERSION](VERSION) 改为递增的三段数字版本并推送，即触发发布。也可从 [Actions](https://github.com/znlnet/Linkrocket/actions/workflows/release-macos.yml) 手动运行。公开 Fork 首次运行前可能需要仓库管理员启用 Actions。
+[Release Linkrocket for macOS](../../.github/workflows/release-macos.yml) 只在 znlnet/Linkrocket 的 linkrocket 分支执行。一次提交中更新 [VERSION](VERSION) 和[发布说明](RELEASE_NOTES.md) 并推送。修改任一文件都会触发流程，正式发布时须递增三段数字版本。也可从 [Actions](https://github.com/znlnet/Linkrocket/actions/workflows/release-macos.yml) 手动运行。公开 Fork 首次运行前可能需要仓库管理员启用 Actions。
 
-Linux 生成离线 Flutter 界面并运行界面测试。macOS 运行更新测试，构建、临时签名、解压并核对每个架构的程序。最后的发布任务只取两个 ZIP 和 SHA256SUMS.txt，复核摘要和分支头，再以当前提交创建 linkrocket-v 加版本号的正式标签。已有标签不会被替换。无需个人令牌或 Apple 私钥。调试构建工作流独立保留。
+Linux 生成离线 Flutter 界面并运行界面测试。打包任务运行更新测试，构建、临时签名并核对每个架构的程序。推送时默认使用 Linux 的 Zig 和 rcodesign 交叉构建，逐项校验签名代码页、资源摘要、架构、权限和 ZIP 完整性。手动运行时可将 builder 切换为 macos-15，以 Xcode 和 codesign 原生构建并校验解压后的应用。最后的发布任务读取发布说明、两个 ZIP 和 SHA256SUMS.txt，复核摘要和分支头，再以当前提交创建 linkrocket-v 加版本号的正式标签。已有标签不会被替换。无需个人令牌或 Apple 私钥。调试构建工作流独立保留。
 
 0.2.4 及更早版本首次需访问 [Releases](https://github.com/znlnet/Linkrocket/releases) 下载。新版在设置和菜单中提供「检查更新」。发现新版本时先确认下载，完成后在访达选中 ZIP。完全退出旧版后手动解压、替换。可对照 SHA256SUMS.txt 检查下载的文件。
 

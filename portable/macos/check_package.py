@@ -35,13 +35,13 @@ def verify_image(name, payload, info, manifest, architecture):
             pos+=size
         if name=='MacOS/Linkrocket':
             image=bytes(code)
-            for symbol in (b'_OBJC_CLASS_$_NSStatusBar',b'statusItemWithLength:',b'windowShouldClose:',b'restoreLegacy:',b'toggleProxy:',b'chooseNode:',b'chooseMode:',b'automatic:',b'quickBrowser:',b'holdProxy:',b'testNode:',b'_SCDynamicStoreCopyProxies',b'recoverProxy:',b'_SCPreferencesCommitChanges',b'bezierPath',b'setRepresentedObject:'):
+            for symbol in (b'_OBJC_CLASS_$_NSStatusBar',b'statusItemWithLength:',b'windowShouldClose:',b'restoreLegacy:',b'toggleProxy:',b'chooseNode:',b'chooseMode:',b'automatic:',b'quickBrowser:',b'holdProxy:',b'testNode:',b'checkUpdate:',b'_SCDynamicStoreCopyProxies',b'recoverProxy:',b'_SCPreferencesCommitChanges',b'bezierPath',b'setRepresentedObject:'):
                 check(symbol in image,name+' menu entry missing '+symbol.decode())
             check(b'SecKeychainAddGenericPassword' not in image,name+' unexpectedly writes to Keychain')
             for f in ('AppKit','WebKit','Security','SystemConfiguration'):
                 check(any(p.endswith('/'+f) for p in libraries),name+' missing '+f)
         if name=='Helpers/controller':
-            for symbol in [b'--proxy-server=socks5://',b'--disable-quic',b'https://www.apple.com/library/test/success.html']:
+            for symbol in [b'--proxy-server=socks5://',b'--disable-quic',b'https://www.apple.com/library/test/success.html',b'https://api.github.com/repos/znlnet/Linkrocket/releases/latest']:
                 check(symbol in bytes(code),'missing browser or probe control')
         if name=='Frameworks/hiddify-core.dylib':
             check(b'_parseCli\x00' in bytes(code),name+' CLI export')

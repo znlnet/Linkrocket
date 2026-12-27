@@ -179,7 +179,7 @@ flutter build ios --release --no-codesign --target lib/main_prod.dart
 
 ### 可选的手动构建
 
-[macOS 发布流程](.github/workflows/release-macos.yml) 在专用分支提交新版 VERSION 或手动运行时发布 Mac 包。
+[macOS 发布流程](.github/workflows/release-macos.yml) 在 linkrocket 分支更新 VERSION、RELEASE_NOTES.md 或手动运行时发布 Mac 包。
 
 `.github/workflows/linkrocket.yml` 仅响应手动运行。它提供 Android 调试 APK、Windows 发布目录和 Apple 平台编译检查选项，未在远端运行。前两项会在运行后将测试文件留在所用仓库的 Actions 构建记录中 3 天。工作流不会发布商店版本或创建 GitHub Release。运行前请核对仓库访问权限、平台许可和构建环境。
 

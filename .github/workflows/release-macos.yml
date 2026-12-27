@@ -1,15 +1,23 @@
 name: Release Linkrocket for macOS
 on:
   workflow_dispatch:
+    inputs:
+      builder:
+        description: Mac package builder
+        required: true
+        type: choice
+        options: [ubuntu-24.04, macos-15]
+        default: ubuntu-24.04
   push:
     branches: [linkrocket]
-    paths: [portable/macos/VERSION]
+    paths: [portable/macos/VERSION, portable/macos/RELEASE_NOTES.md]
 
 permissions:
   contents: read
 concurrency:
   group: linkrocket-macos-release
-  cancel-in-progress: false
+  # A newer release commit supersedes an older queued build.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   web:
@@ -51,7 +59,7 @@ jobs:
 
   package:
     needs: web
-    runs-on: macos-15
+    runs-on: ${{ inputs.builder || 'ubuntu-24.04' }}
     timeout-minutes: 35
     env:
       VERSION: ${{ needs.web.outputs.version }}
@@ -71,6 +79,18 @@ jobs:
         with:
           name: offline-ui
           path: portable
+      - name: Install the cross compiler and verify the signing tool
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          python3 -m pip install ziglang==0.13.0
+          python3 -c 'import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent)' >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP"
+          archive=apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/$archive"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  $archive" | sha256sum -c -
+          tar -xzf "$archive" "${archive%.tar.gz}/rcodesign"
+          echo "$RUNNER_TEMP/${archive%.tar.gz}" >> "$GITHUB_PATH"
       - name: Test update handling
         working-directory: portable
         run: |
@@ -81,7 +101,15 @@ jobs:
           set -euo pipefail
           python3 portable/macos/package.py
           python3 portable/macos/split.py "build/linkrocket-mac/Linkrocket-$VERSION-macOS-Universal.zip" --out dist
+          cp portable/macos/RELEASE_NOTES.md dist/
           cd dist
+          shasum -a 256 Linkrocket-*.zip > SHA256SUMS.txt
+      # On Linux split.py already verifies each architecture, signature, resource and CRC.
+      - name: Verify extracted archives with native tools
+        if: runner.os == 'macOS'
+        working-directory: dist
+        run: |
+          set -euo pipefail
           for arch in arm64 x86_64; do
             zip="Linkrocket-$VERSION-macOS-$arch.zip"
             unzip -q "$zip" -d "$RUNNER_TEMP/$arch"
@@ -92,7 +120,6 @@ jobs:
               test "$(lipo -archs "$binary")" = "$arch"
             done
           done
-          shasum -a 256 Linkrocket-*.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -128,4 +155,4 @@ jobs:
           gh release create "$tag" "$arm" "$intel" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Linkrocket $VERSION · macOS" \
-            --notes '适用于 macOS 14 及以上。Apple 芯片选 arm64，Intel 选 x86_64。测试包使用临时签名，未经 Apple 公证。请退出旧版后解压并替换应用。后续可在设置或火箭菜单选择「检查更新」。'
+            --notes-file RELEASE_NOTES.md
