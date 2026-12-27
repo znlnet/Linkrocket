@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import tarfile
+import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -63,6 +64,7 @@ if __name__ == '__main__':
             raise SystemExit('This test build expects a checkout without android/key.properties.')
     prepare()
     if not args.prepare_core:
+        run(sys.executable, 'tool/prepare_routing.py')
         run('flutter', 'pub', 'get')
         run('dart', 'run', 'slang')
         run('dart', 'run', 'build_runner', 'build', '--delete-conflicting-outputs')
@@ -72,7 +74,7 @@ if __name__ == '__main__':
             from check_apk import verify
             os.environ['ORG_GRADLE_PROJECT_shrink'] = 'false'
             run('flutter', 'build', 'apk', '--release', '--target-platform', 'android-arm64',
-                '--build-name', '0.2.0', '--build-number', '50915', '--target', 'lib/main_prod.dart')
+                '--build-name', '0.2.3', '--build-number', '50918', '--target', 'lib/main_prod.dart')
             verify(out / 'app-release.apk')
         else:
             run('flutter', 'build', 'apk', '--debug', '--target', 'lib/main_prod.dart')

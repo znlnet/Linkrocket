@@ -13,6 +13,7 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 @interface NSString:NSObject
 + (instancetype)stringWithUTF8String:(const char*)ptr;
 - (const char*)fileSystemRepresentation;
+- (const char*)UTF8String;
 - (NSString*)stringByAppendingPathComponent:(NSString*)piece;
 - (BOOL)isEqualToString:(NSString*)other;
 @end
@@ -38,6 +39,9 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 @end
 @interface NSMenuItem:NSObject
 - (void)setSubmenu:(NSMenu*)menu;
+- (void)setState:(NSInteger)state;
+- (void)setRepresentedObject:(id)value;
+- (id)representedObject;
 - (void)setTitle:(NSString*)title;
 - (void)setTarget:(id)target;
 - (void)setEnabled:(BOOL)enabled;
@@ -115,3 +119,69 @@ typedef NSInteger WKNavigationActionPolicy;
 enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1 };
 extern int32_t SecKeychainFindGenericPassword(void*,uint32_t,const char*,uint32_t,const char*,uint32_t*,void**,void*);
 extern int32_t SecKeychainItemFreeContent(void*,void*);
+
+typedef struct {double x,y;} NSPoint;
+#define NSMakePoint(x,y) ((NSPoint){x,y})
+@interface NSImage (Drawing)
+- (instancetype)initWithSize:(NSSize)size;
+- (void)lockFocus;
+- (void)unlockFocus;
+@end
+@interface NSColor:NSObject
++ (NSColor*)blackColor;
+- (void)set;
+@end
+@interface NSBezierPath:NSObject
++ (NSBezierPath*)bezierPath;
+- (void)moveToPoint:(NSPoint)point;
+- (void)lineToPoint:(NSPoint)point;
+- (void)curveToPoint:(NSPoint)p controlPoint1:(NSPoint)p1 controlPoint2:(NSPoint)p2;
+- (void)closePath;
+- (void)appendBezierPathWithOvalInRect:(NSRect)rect;
+- (void)setWindingRule:(NSInteger)rule;
+- (void)setLineWidth:(double)width;
+- (void)setLineJoinStyle:(NSInteger)style;
+- (void)setLineCapStyle:(NSInteger)style;
+- (void)stroke;
+- (void)fill;
+@end
+@interface NSNumber:NSObject
++ (instancetype)numberWithInt:(int)value;
+- (BOOL)boolValue;
+@end
+@interface NSDictionary:NSObject
+- (id)objectForKey:(id)key;
+- (id)mutableCopy;
+@end
+@interface NSMutableDictionary:NSDictionary
++ (instancetype)dictionary;
+- (void)setObject:(id)value forKey:(id)key;
+- (void)removeObjectForKey:(id)key;
+@end
+@interface NSUserDefaults:NSObject
++ (instancetype)standardUserDefaults;
+- (BOOL)boolForKey:(NSString*)key;
+- (void)setBool:(BOOL)b forKey:(NSString*)key;
+- (void)setObject:(id)value forKey:(NSString*)key;
+- (void)removeObjectForKey:(NSString*)key;
+- (NSDictionary*)dictionaryForKey:(NSString*)key;
+- (BOOL)synchronize;
+@end
+
+typedef void *AuthorizationRef, *SCPreferencesRef, *SCNetworkServiceRef, *SCNetworkProtocolRef;
+typedef const void *CFStringRef, *CFDictionaryRef;
+extern int32_t AuthorizationCreate(const void*,const void*,uint32_t,AuthorizationRef*);
+extern int32_t AuthorizationFree(AuthorizationRef,uint32_t);
+extern void CFRelease(const void*);
+extern const void *SCDynamicStoreCopyValue(void*,CFStringRef);
+extern CFDictionaryRef SCDynamicStoreCopyProxies(void*);
+extern SCPreferencesRef SCPreferencesCreateWithAuthorization(void*,CFStringRef,CFStringRef,AuthorizationRef);
+extern unsigned char SCPreferencesLock(SCPreferencesRef,unsigned char);
+extern unsigned char SCPreferencesUnlock(SCPreferencesRef);
+extern unsigned char SCPreferencesCommitChanges(SCPreferencesRef);
+extern unsigned char SCPreferencesApplyChanges(SCPreferencesRef);
+extern SCNetworkServiceRef SCNetworkServiceCopy(SCPreferencesRef,CFStringRef);
+extern SCNetworkProtocolRef SCNetworkServiceCopyProtocol(SCNetworkServiceRef,CFStringRef);
+extern unsigned char SCNetworkProtocolGetEnabled(SCNetworkProtocolRef);
+extern CFDictionaryRef SCNetworkProtocolGetConfiguration(SCNetworkProtocolRef);
+extern unsigned char SCNetworkProtocolSetConfiguration(SCNetworkProtocolRef,CFDictionaryRef);

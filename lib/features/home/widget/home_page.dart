@@ -1,5 +1,6 @@
 // Linkrocket, a modified Hiddify client. See LICENSE.md for the full terms.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -13,6 +14,7 @@ import 'package:hiddify/core/theme/theme_preferences.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/linkrocket/dashboard.dart';
+import 'package:hiddify/features/linkrocket/mobile_network.dart';
 import 'package:hiddify/features/linkrocket/nodes.dart';
 import 'package:hiddify/features/linkrocket/qr.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
@@ -121,6 +123,43 @@ class _HomePageState extends ConsumerState<HomePage> {
     final saved = ref.read(addProfileNotifierProvider).valueOrNull != null;
     if (saved) clearPick();
     return saved;
+  }
+
+  Future<Map<String, dynamic>> network(Map<String, dynamic> request) async {
+    final op = request['op'];
+    if (op == 'address') {
+      final source = ref
+          .read(profilesNotifierProvider)
+          .valueOrNull
+          ?.whereType<RemoteProfileEntity>()
+          .where((p) => p.id == request['id'])
+          .firstOrNull;
+      if (source == null) throw const FormatException('找不到订阅');
+      return {'address': source.url};
+    }
+    if (op == 'policy') {
+      final next = await MobileRouting.load(request['policy'] as Map<String, dynamic>);
+      if (!mounted) throw const FormatException('请返回首页重试');
+      final ok = await ref.read(sharedPreferencesProvider).requireValue.setString(routingKey, jsonEncode(next.policy));
+      if (!ok || !mounted) throw const FormatException('未能保存策略');
+      ref.read(mobileRouting.notifier).state = next;
+    }
+    if (op == 'clear') MobileVisits.entries.clear();
+    if (op == 'record') {
+      final on = request['value'] == true;
+      ref.read(mobileRecording.notifier).state = on;
+      if (!on) MobileVisits.entries.clear();
+    }
+    final current = ref.read(mobileRouting);
+    if (current == null) throw const FormatException('缺少本地分流文件，请使用完整安装包');
+    return {
+      'policy': current.policy,
+      'visits': List.of(MobileVisits.entries),
+      'recording': ref.read(mobileRecording),
+      'smart': ref.read(ConfigOptions.rocketSmart),
+      'running': ref.read(serviceRunningProvider),
+      'preset': {'choices': current.choices, 'groups': current.groups},
+    };
   }
 
   void clearPick() {
@@ -339,6 +378,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       },
       refresh: (id) => refresh(profiles.firstWhere((p) => p.id == id)),
       remove: (id) => remove(profiles.firstWhere((p) => p.id == id)),
+      network: Platform.isAndroid || Platform.isIOS ? network : null,
       mobileCamera: Platform.isAndroid || Platform.isIOS,
       advanced: () => context.go('/settings'),
     );

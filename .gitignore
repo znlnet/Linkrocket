@@ -105,3 +105,6 @@ windows/sign.cer
 *.aab
 *.app/
 __pycache__/
+
+/assets/linkrocket_rules/*
+!/assets/linkrocket_rules/README.txt

@@ -1,5 +1,7 @@
 """Check a signed Linkrocket ARM64 APK with the installed Android SDK."""
 import hashlib
+import gzip
+import json
 import os
 from pathlib import Path
 import re
@@ -35,7 +37,7 @@ def verify(apk):
             print(line)
     check("package: name='dev.linkrocket.client'" in info, "application ID")
     check("application-label:'Linkrocket'" in info, "application name")
-    check("versionName='0.2.0'" in info and "versionCode='50915'" in info, "version 0.2.0 (50915)")
+    check("versionName='0.2.3'" in info and "versionCode='50918'" in info, "version 0.2.3 (50918)")
     check("launchable-activity: name='com.hiddify.hiddify.MainActivity'" in info, "launcher activity")
     check("sdkVersion:'24'" in info, "minimum SDK 24")
     check("targetSdkVersion:'36'" in info, "target SDK 36")
@@ -55,6 +57,12 @@ def verify(apk):
     with zipfile.ZipFile(apk) as z:
         check(z.testzip() is None,"archive CRCs")
         content=set(z.namelist())
+        prefix='assets/flutter_assets/assets/linkrocket_rules/'
+        profiles=json.loads(z.read(prefix+'index.json'))['profiles']
+        check(len(profiles)==14,'14 routing choices')
+        for profile in profiles:
+            blocks=json.loads(gzip.decompress(z.read(prefix+profile+'.json.gz')))
+            check(sum(len(b['values']) for b in blocks)==profiles[profile]['count'],profile+' rule count')
         libs={n for n in content if n.startswith('lib/') and n.endswith('.so')}
         check({n.split('/')[1] for n in libs}=={'arm64-v8a'},'only ARM64 native libraries')
         check({'libapp.so','libflutter.so','libhiddify-core.so'}.issubset({Path(p).name for p in libs}),

@@ -2,6 +2,14 @@
 
 2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
+## macOS 便携版 0.2.3
+
+点击连接默认启用当前网络的系统网页代理。可在菜单中关闭自动设置。正常断开或退出时恢复本次修改，不创建 VPN 配置。主界面可收起节点列表，按需查看订阅地址。支持 [14 套分流方案](docs/routing.md) 和可关闭的连接日志。菜单栏使用斜向火箭图标。「切换节点」和「代理模式」可直接切换当前节点、智能分流或全局代理。连接中切换会短暂重启本机代理。导入窗口现在会区分网络、HTTP 状态和节点解析错误。订阅跳转不再携带来源网址。详见 [网络请求与隐私说明](docs/privacy.md)。
+
+## Android 和 iOS 共用页面
+
+手机首页可打开「日志与策略」，手机后台服务沿用系统 VPN。手机端可以从设置查看或复制订阅地址。日志取自 Hiddify 原生核心报告的出站事件，可能缺少部分连接和拦截记录。策略组支持直连和跟随当前节点。构建时先运行 `python3 tool/prepare_routing.py` 以生成离线规则。Android 打包脚本会执行此步骤。iOS 尚无真机构建。
+
 ## macOS 便携版 0.2.2
 
 菜单栏的纸飞机图标可启停代理、打开专用浏览器和恢复主窗口。关闭窗口后连接保持，⌘Q 退出。正常启动不访问钥匙串。升级用户可以重新添加订阅，或在菜单中手动恢复旧版配置。具体操作及本地密钥存储说明见 [Mac 版说明](portable/macos/README.md)。
@@ -9,6 +17,16 @@
 ## 桌面便携版 0.2.1
 
 修复了部分 VLESS WebSocket 链接和订阅导入失败的问题。macOS 与 Windows 便携版通过 Hiddify 的独立输出文件接收配置，避免日志干扰 JSON 解析。原有节点及配置目录保持不变。
+
+## 0.2.3 测试包校验
+
+以下为本次本地测试构建的实际大小，包含 14 套分流方案。表中使用十进制 MB。规则一栏包含预设、来源和许可，未计入核心原有的地理数据。公开仓库不含安装包。
+
+| 文件 | 下载 MB | 其中规则 MB | SHA-256 |
+| --- | ---: | ---: | --- |
+| Linkrocket-0.2.3-macOS-arm64.zip | 70.73 | 2.92 | `d35bc6d6e46901b3a990d0134774d3d7bd77b6312decc601c08cca7fd9f5733e` |
+| Linkrocket-0.2.3-macOS-x86_64.zip | 77.21 | 2.92 | `fda28a5a28b7298f388e495247fb796cb4ee2bb3981e6b9e882af472dd88522a` |
+| Linkrocket-0.2.3-Android-arm64.apk | 81.60 | 6.02 | `9f3d9163af5d181b6434d616d53ef48a64225219e234844db2b4ccf71d5f43f5` |
 
 ## 获取源码
 
@@ -51,7 +69,7 @@ https://example.invalid/sample
 - `lib/features/linkrocket/` 包含自适应首页、紫色圆形按钮、连接状态、时长、速率曲线、节点列表、搜索、按延迟或名称排序、收藏、主题与导入表单。新页面为简体中文。部分高级页面、系统组件和内部包名仍沿用上游。
 - `lib/features/home/widget/home_page.dart` 连接原生数据源和控制器。节点按来源与标签区分，同名节点可以来自不同订阅。选用另一个订阅时可能先断开再重连。未能离线展开的配置显示为来源，连接后补充核心提供的节点。原生延迟测试作用于当前活动配置。移除来源会移除该来源下的全部节点。
 - 「＋」支持粘贴一条或多条 VLESS 链接、手动填写、二维码和 HTTPS 订阅。每条链接占一行。手动表单提供 TCP、WS、gRPC 与 TLS、REALITY 等选项。手机通过相机扫码，桌面可选二维码图片。订阅默认 12 小时更新，可关闭，沿用 Hiddify 前台更新调度。
-- 智能分流默认采用中国大陆区域规则与局域网直连，区域可从高级设置调整。全局代理下仅保留已启用的局域网直连规则，切换不删除自定义规则。区域规则实际效果取决于核心及规则集能否正常加载。
+- 手机智能分流默认采用「国内外划分 + 去广告」，保留启用的局域网直连规则。详见[分流与日志](docs/routing.md)。全局代理下仅保留已启用的局域网直连规则，切换不删除自定义规则。区域规则实际效果取决于核心及规则集能否正常加载。
 - 已调整主界面、主图标、系统显示名和应用标识，关闭上游自动更新入口并清空 Sentry DSN。平台原生核心和部分桌面服务保留上游名称，不建议与原版同时运行。勿将节点地址、订阅令牌、个人日志或签名密钥提交到仓库。
 
 ## 开发环境和验证
@@ -59,6 +77,7 @@ https://example.invalid/sample
 进入含 `pubspec.yaml` 的目录，使用 Flutter 3.38.5 自带的 Dart。首次构建需要访问 Flutter、pub.dev、GitHub 和平台依赖源。便携版无需安装 Android SDK。项目保留上游 Dart 包名 `hiddify` 与版本号，便于跟进依赖。无需单独更改 import。先执行以下命令生成本地化和数据模型。
 
 ```sh
+python3 tool/prepare_routing.py
 flutter pub get
 dart run slang
 dart run build_runner build --delete-conflicting-outputs
@@ -66,7 +85,7 @@ dart analyze lib test/linkrocket
 flutter test test/linkrocket test/features/route_rules/builtin_rules_test.dart test/features/proxy/proxies_overview_notifier_test.dart
 ```
 
-已验证上述静态分析和 44 项测试，包括 9 项 Linkrocket 测试。测试涵盖 360×740、390×844、1080×820 三种视口、真实二维码图片解码、链接与表单校验、搜索、收藏、删除来源、明暗主题和原生核心的分流配置序列化。Android ARM64 的 Flutter AOT 发布代码和资源已编译。离线预览已在 Chromium 中打开并检查。
+已执行静态分析及 Linkrocket 专项测试。测试涵盖 360×740、390×844、1080×820 三种视口、真实二维码图片解码、链接与表单校验、搜索、收藏、删除来源、明暗主题和原生核心的分流配置序列化。Android ARM64 的 Flutter AOT 发布代码和资源已编译。离线预览已在 Chromium 中打开并检查。
 
 本次尚未验证 Android 真机启动、系统 VPN 授权、真实远端 VLESS 出口或第三方订阅商。macOS 桌面便携版已临时签名，尚未在真实 Mac 上验证。桌面便携版的共享逻辑已经过 Linux 本地 VLESS 回环测试。没有随包提供任何可用代理账户。开发构建请在自有测试设备上验证。
 
@@ -76,15 +95,15 @@ flutter test test/linkrocket test/features/route_rules/builtin_rules_test.dart t
 
 ### Android
 
-测试包标识为 `dev.linkrocket.client`，版本为 0.2.0（50915）。安装后在首页点「＋」，选择粘贴 VLESS 链接、手动输入、扫码或 HTTPS 订阅。选中节点，保留默认的「智能分流」，点击圆形连接按钮并确认系统 VPN 提示。测试时请核对出口地址，并在通知栏断开后再核对一次。开发密钥不随源码提供。如果换了签名，系统将拒绝覆盖安装。先保留自己的订阅或节点信息，再卸载旧测试版。
+测试包标识为 `dev.linkrocket.client`，版本为 0.2.3（50918）。安装后在首页点「＋」，选择粘贴 VLESS 链接、手动输入、扫码或 HTTPS 订阅。选中节点，保留默认的「智能分流」，点击圆形连接按钮并确认系统 VPN 提示。测试时请核对出口地址，并在通知栏断开后再核对一次。开发密钥不随源码提供。如果换了签名，系统将拒绝覆盖安装。先保留自己的订阅或节点信息，再卸载旧测试版。
 
-本次测试包已通过 Android 发布构建、签名校验、ZIP 完整性检查、11 个 ARM64 原生库的 16 KB 对齐检查，以及启动项和 VPN 服务声明检查。二次构建的签名和校验值可能与本次不同。
+本次测试包已通过 Android 发布构建、签名校验、ZIP 完整性检查、14 套分流规则解压及条数校验、11 个 ARM64 原生库的 16 KB 对齐检查，以及启动项和 VPN 服务声明检查。二次构建的签名和校验值可能与本次不同。
 
 | 项目 | 本次测试包 |
 | --- | --- |
-| APK | Linkrocket-0.2.0-Android-arm64.apk |
-| 字节数 | 75,547,766 |
-| SHA-256 | `5cf8495c4841aad245f8a64a0957ae789079aa9711cac99df7deac49767265ec` |
+| APK | Linkrocket-0.2.3-Android-arm64.apk |
+| 字节数 | 81,601,114 |
+| SHA-256 | `9f3d9163af5d181b6434d616d53ef48a64225219e234844db2b4ccf71d5f43f5` |
 | 签名 | APK Signature Scheme v2，Android Debug |
 | 证书 SHA-256 | `8a48b4d1650cb0c0d8584d3c844fec5603ad07794b38eaa3f8ac668bb388b750` |
 
@@ -133,6 +152,7 @@ flutter build macos --debug --target lib/main_prod.dart
 ```
 
 ```sh
+python3 tool/prepare_routing.py
 make CHANNEL=prod ios-libs
 (cd ios && pod install)
 flutter build ios --release --no-codesign --target lib/main_prod.dart

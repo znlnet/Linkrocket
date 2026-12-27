@@ -9,6 +9,7 @@ import 'package:hiddify/core/directories/directories_provider.dart';
 import 'package:hiddify/core/logger/core_logger.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
+import 'package:hiddify/features/linkrocket/mobile_network.dart';
 import 'package:hiddify/features/log/model/log_level.dart' as config_log_level;
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface_wrapper_stub.dart'
@@ -146,11 +147,15 @@ class HiddifyCoreService with InfraLogger {
           return right(unit);
         }
         final res = await core.fgClient.changeHiddifySettings(
-          ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
+          ChangeHiddifySettingsRequest(
+            hiddifySettingsJson: jsonEncode({...options.toJson(), if (ref.read(mobileRecording)) 'log-file': ''}),
+          ),
         );
         if (res.messageType != MessageType.EMPTY) return left("${res.messageType} ${res.message}");
         await core.bgClient.changeHiddifySettings(
-          ChangeHiddifySettingsRequest(hiddifySettingsJson: jsonEncode(options.toJson())),
+          ChangeHiddifySettingsRequest(
+            hiddifySettingsJson: jsonEncode({...options.toJson(), if (ref.read(mobileRecording)) 'log-file': ''}),
+          ),
         );
       } on GrpcError catch (e) {
         if (e.code == StatusCode.unavailable) {
@@ -762,6 +767,11 @@ class HiddifyCoreService with InfraLogger {
   Future<void> startListeningLogs(String key, CoreClient cc) async {
     final logLevel = ref.read(ConfigOptions.logLevel);
     final coreLogLevel = getCoreLogLevel(logLevel);
+    // Keep the native channel available across hot reloads. The application
+    // logger still observes the user's original threshold.
+    final floor = ref.read(mobileRouting) != null && logLevel.index > config_log_level.LogLevel.info.index
+        ? LogLevel.INFO
+        : coreLogLevel;
     final listenKey = "${key}LogListener";
     // In macOS proxy mode the background client is the foreground one, and on Android both
     // channels reach the one core process; a second listener only received and logged every
@@ -771,12 +781,15 @@ class HiddifyCoreService with InfraLogger {
       return;
     }
     await listenSingle<LogMessage>(listenKey, () {
-      return cc.logListener(LogRequest(level: coreLogLevel), options: grpcOptions).cancelOnUnsubscribe.map((event) {
+      return cc.logListener(LogRequest(level: floor), options: grpcOptions).cancelOnUnsubscribe.map((event) {
         // Handle incoming event
         // One message becomes one record. The old code split on newlines
         // first, but the engine already sends one line per message, so the
         // split only allocated a list and multiplied the work per burst.
-        coreLogFor(event.type).log(getLogLevel(event.level), event.message);
+        if (ref.read(mobileRecording)) MobileVisits.accept(event.message);
+        if (getLogLevel(event.level) >= getLogLevel(coreLogLevel)) {
+          coreLogFor(event.type).log(getLogLevel(event.level), event.message);
+        }
         return event;
       });
     });

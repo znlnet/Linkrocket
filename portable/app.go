@@ -15,16 +15,22 @@ import (
 type Action struct {
 	Op, ID, Tag, Text, Name string
 	Hours                   int
+	Policy                  *Policy
 	Value                   bool
 }
 type App struct {
-	mu        sync.Mutex
-	t         Tools
-	c         Config
-	run       *Engine
-	warning   string
-	lastPing  atomic.Int64
-	idleSince atomic.Int64
+	systemProxy  string
+	book         *preset
+	activity     Activity
+	recording    bool
+	mu           sync.Mutex
+	t            Tools
+	c            Config
+	run          *Engine
+	warning      string
+	menuRevision uint64
+	lastPing     atomic.Int64
+	idleSince    atomic.Int64
 }
 
 func (a *App) stop() { a.run.stop(); a.run = nil }
@@ -37,7 +43,7 @@ func (a *App) status() object {
 		}
 		items = append(items, object{"id": p.ID, "title": p.Name, "remote": p.URL != "", "nodes": ns})
 	}
-	s := object{"profiles": items, "smart": a.c.Smart, "theme": a.c.Theme, "source": a.c.Source, "tag": a.c.Tag, "port": proxyAddr, "running": a.run != nil}
+	s := object{"systemProxy": a.systemProxy, "profiles": items, "smart": a.c.Smart, "theme": a.c.Theme, "source": a.c.Source, "tag": a.c.Tag, "port": proxyAddr, "running": a.run != nil}
 	if a.run != nil {
 		s["since"] = a.run.start.UnixMilli()
 		s["upload"] = a.run.up.Load()
@@ -54,7 +60,7 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		default:
 		}
 	}
-	if r.Op == "state" {
+	if r.Op == "activity" || r.Op == "state" {
 		return nil
 	}
 	if r.Op == "stop" {
@@ -75,11 +81,37 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		if n == nil {
 			return invalid
 		}
-		run, e := a.t.start(*n, a.c.Smart)
+		run, e := a.startEngine(a.c)
 		if e != nil {
 			return e
 		}
 		a.run = run
+		return nil
+	}
+	if r.Op == "clear" {
+		a.activity.clear()
+		return nil
+	}
+	if r.Op == "record" {
+		if a.recording == r.Value {
+			return nil
+		}
+		running := a.run != nil
+		a.stop()
+		a.recording = r.Value
+		if !a.recording {
+			a.activity.clear()
+		}
+		if running {
+			run, err := a.startEngine(a.c)
+			if err != nil {
+				a.recording = false
+				a.activity.clear()
+				a.run, _ = a.startEngine(a.c)
+				return errors.New("切换日志失败，记录已关闭，请检查本地代理状态")
+			}
+			a.run = run
+		}
 		return nil
 	}
 	next := a.c.clone()
@@ -89,7 +121,7 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		if len(next.Profiles) >= 100 {
 			return errors.New("节点来源已达上限")
 		}
-		p := Profile{ID: id(), Name: clean(r.Name), Hours: r.Hours}
+		p := Profile{ID: id(), Name: displayName(r.Name, ""), Hours: r.Hours}
 		if strings.HasPrefix(strings.ToLower(r.Text), "https://") {
 			p.URL = r.Text
 			if p.Hours < 0 || p.Hours > 720 {
@@ -115,6 +147,19 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		}
 		restart = r.ID != next.Source || r.Tag != next.Tag
 		next.Source, next.Tag = r.ID, r.Tag
+	case "policy":
+		if r.Policy == nil {
+			return invalid
+		}
+		p, err := r.Policy.normalized()
+		if err != nil {
+			return err
+		}
+		if err = p.validate(a.book); err != nil {
+			return err
+		}
+		next.Policy = p
+		restart = next.Smart
 	case "smart":
 		restart = r.Value != next.Smart
 		next.Smart = r.Value
@@ -171,14 +216,24 @@ func (a *App) handle(ctx context.Context, r Action) error {
 	default:
 		return invalid
 	}
+	if (r.Op == "refresh" || r.Op == "remove") && next.Policy.profile() == "lazy_group" && next.Smart && !disconnect {
+		for _, dest := range next.Policy.Groups {
+			if n := groupNode(a.c, dest); n != nil {
+				after := groupNode(next, dest)
+				if after == nil || string(n.Raw) != string(after.Raw) {
+					restart = true
+				}
+			}
+		}
+	}
 	if e := ctx.Err(); e != nil {
 		return errors.New("操作已取消")
 	}
 	if restart && a.run != nil {
 		a.stop()
-		eng, e := a.t.start(*next.current(), next.Smart)
+		eng, e := a.startEngine(next)
 		if e != nil {
-			a.run, _ = a.t.start(*a.c.current(), a.c.Smart)
+			a.run, _ = a.startEngine(a.c)
 			if a.run == nil {
 				return errors.New("新旧配置均无法启动，代理已关闭")
 			}
@@ -196,6 +251,10 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		a.stop()
 	}
 	a.c = next
+	switch r.Op {
+	case "add", "select", "refresh", "remove", "favorite":
+		a.menuRevision++
+	}
 	return nil
 }
 func (a *App) handler(address, key string, html []byte) http.Handler {
@@ -231,8 +290,27 @@ func (a *App) handler(address, key string, html []byte) http.Handler {
 		a.idleSince.Store(0)
 		a.lastPing.Store(time.Now().Unix())
 		a.mu.Lock()
+		if req.Op == "address" {
+			response := object{"error": "找不到订阅，请刷新列表"}
+			for _, p := range a.c.Profiles {
+				if req.ID == p.ID && p.URL != "" {
+					response = object{"address": p.URL}
+					break
+				}
+			}
+			a.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			json.NewEncoder(w).Encode(response)
+			return
+		}
 		err := a.handle(r.Context(), req)
-		state := a.status()
+		var state object
+		switch req.Op {
+		case "activity", "record", "clear", "policy":
+			state = object{"visits": a.activity.recent(), "recording": a.recording, "policy": a.c.Policy, "preset": a.book.metadata(), "running": a.run != nil, "smart": a.c.Smart}
+		default:
+			state = a.status()
+		}
 		if err != nil {
 			state["error"] = err.Error()
 		} else if a.warning != "" {

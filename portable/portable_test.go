@@ -3,9 +3,12 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
@@ -71,6 +74,7 @@ func TestLoopbackVLESS(t *testing.T) {
 		}
 	}()
 	send(t, a, Action{Op: "add", Text: testLink(listen.String(), "test")})
+	send(t, a, Action{Op: "record", Value: true})
 	send(t, a, Action{Op: "start"})
 	send(t, a, Action{Op: "ping"})
 	if a.c.current().MS < 1 || a.c.current().MS >= 65000 {
@@ -92,6 +96,11 @@ func TestLoopbackVLESS(t *testing.T) {
 			t.Fatalf("%s: %d %q", scheme, res.StatusCode, b)
 		}
 		t.Log(scheme, "→ VLESS → local fixture: pass")
+	}
+	time.Sleep(100 * time.Millisecond)
+	visits := a.activity.recent()
+	if len(visits) != 2 || visits[0].Host != "check.invalid" || visits[1].Via != "test" {
+		t.Errorf("actual route logs: %+v", visits)
 	}
 	if a.run.down.Load() < 1 || a.run.up.Load() < 1 {
 		t.Error("no traffic measured")
@@ -225,5 +234,112 @@ func TestPortAlreadyTaken(t *testing.T) {
 	send(t, a, Action{Op: "add", Text: testLink("127.0.0.1:44443", "test")})
 	if a.handle(context.Background(), Action{Op: "start"}) == nil || a.run != nil {
 		t.Fatal("should reject occupied port")
+	}
+}
+
+func TestExplicitAddress(t *testing.T) {
+	a := testApp(t)
+	a.c.Profiles = []Profile{{ID: "fixture", Name: "Test", URL: "https://example.invalid/private-key"}}
+	h := a.handler("127.0.0.1:19999", "test-key", nil)
+	for _, tc := range []struct {
+		op, id, key string
+		ok          bool
+	}{
+		{"state", "fixture", "test-key", false}, {"activity", "fixture", "test-key", false},
+		{"address", "fixture", "bad-key", false}, {"address", "missing", "test-key", false},
+		{"address", "fixture", "test-key", true}} {
+		body, _ := json.Marshal(Action{Op: tc.op, ID: tc.id})
+		req := httptest.NewRequest("POST", "http://127.0.0.1:19999/rpc", bytes.NewReader(body))
+		req.Header.Set("Origin", "http://127.0.0.1:19999")
+		req.Header.Set("Authorization", "Bearer "+tc.key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "private-key") != tc.ok {
+			t.Fatal("unexpected address exposure", tc.op)
+		}
+	}
+}
+
+// Terminate the synthetic VLESS stream in the fixture itself. No dial-out,
+// DNS lookup, firewall exemption or connection to any real node is needed.
+func TestHTTPSViaNode(t *testing.T) {
+	a := testApp(t)
+	site := httptest.NewTLSServer(http.NotFoundHandler())
+	defer site.Close()
+	sock, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer sock.Close()
+	sock.(*net.TCPListener).SetDeadline(time.Now().Add(12 * time.Second))
+	testID, _ := hex.DecodeString(strings.ReplaceAll(uuid, "-", ""))
+	done := make(chan bool, 1)
+	go func() {
+		for i := 0; i < 2; i++ {
+			stream, err := sock.Accept()
+			if err != nil {
+				done <- false
+				return
+			}
+			defer stream.Close()
+			stream.SetDeadline(time.Now().Add(5 * time.Second))
+			// Version, test client ID, options, TCP command, port, domain.
+			header := make([]byte, 23)
+			if _, err = io.ReadFull(stream, header); err != nil || header[0] != 0 || !bytes.Equal(header[1:17], testID) || !bytes.Equal(header[17:22], []byte{0, 1, 1, 187, 2}) {
+				done <- false
+				return
+			}
+			host := make([]byte, header[22])
+			if _, err = io.ReadFull(stream, host); err != nil || string(host) != "tls-fixture.invalid" {
+				done <- false
+				return
+			}
+			if _, err = stream.Write([]byte{0, 0}); err != nil {
+				done <- false
+				return
+			}
+			server := tls.Server(stream, site.TLS.Clone())
+			req, err := http.ReadRequest(bufio.NewReader(server))
+			if err != nil || req.Host != "tls-fixture.invalid" || req.URL.Path != "/fixture" {
+				done <- false
+				return
+			}
+			req.Body.Close()
+			_, err = io.WriteString(server, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+			server.Close()
+			if err != nil {
+				done <- false
+				return
+			}
+		}
+		done <- true
+	}()
+	send(t, a, Action{Op: "add", Text: testLink(sock.Addr().String(), "Tokyo")})
+	send(t, a, Action{Op: "record", Value: true})
+	send(t, a, Action{Op: "smart", Value: false})
+	send(t, a, Action{Op: "start"})
+	for _, scheme := range []string{"http", "socks5"} {
+		proxy, _ := url.Parse(scheme + "://" + proxyAddr)
+		transport := site.Client().Transport.(*http.Transport).Clone()
+		transport.TLSClientConfig.ServerName = "example.com" // certificate of httptest
+		transport.Proxy = http.ProxyURL(proxy)
+		transport.DisableKeepAlives = true
+		client := http.Client{Transport: transport, Timeout: 5 * time.Second}
+		resp, err := client.Get("https://tls-fixture.invalid/fixture?secret=test")
+		if err != nil {
+			t.Fatal(scheme, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 204 {
+			t.Error("no TLS response", scheme)
+		}
+	}
+	if !<-done {
+		t.Fatal("TLS fixture failed")
+	}
+	time.Sleep(time.Millisecond * 100)
+	rows := a.activity.recent()
+	if len(rows) != 2 || rows[0].Host != "tls-fixture.invalid" || rows[1].Via != "Tokyo" {
+		t.Fatal("TLS routing log", rows)
 	}
 }

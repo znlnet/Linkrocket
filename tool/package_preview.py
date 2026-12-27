@@ -51,7 +51,8 @@ window.fetch=async function(input,init){
 const url=typeof input==='string'?input:input.url||String(input);
 if(url.startsWith('blob:')||url.startsWith('data:'))return orig(input,init);
 if(url.endsWith("canvaskit.wasm"))return new Response(await unpack("canvaskit/canvaskit.wasm"),{headers:{"Content-Type":"application/wasm"}});
-const key=decodeURI(url.replace(/^assets/,'/assets').split('/assets/').slice(1).join('/assets/')||url.replace(/^assets\\//,''));
+const path=decodeURI(url.split(/[?#]/,1)[0]);
+const key=path.includes('packages/circle_flags/assets/svg/')?path.slice(path.indexOf('packages/circle_flags/assets/svg/')):path.replace(/^assets/,'/assets').split('/assets/').slice(1).join('/assets/')||path;
 if(!Object.hasOwn(assets,key)){console.warn('No bundled asset',key); return new Response('',{status:404});}
 return new Response(await unpack(key),{headers:{'Content-Type':key.endsWith('json')?'application/json':'application/octet-stream'}});
 };

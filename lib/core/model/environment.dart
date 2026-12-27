@@ -31,8 +31,7 @@ enum Release {
 
   final String key;
 
-  /// The app finds and installs its own updates only outside a store: a store updates its apps
-  /// itself, and does not allow an app to offer another way.
+  /// This fork does not use Hiddify's updater on any distribution channel.
   bool get allowCustomUpdateChecker => false;
 
   /// The release of this build: what it was built as, else what it runs as. An iOS app is updated

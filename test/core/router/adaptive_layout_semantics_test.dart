@@ -73,17 +73,30 @@ void main() {
     describeMatch: (_) => 'destination "$title"',
   );
 
+  for (final mobile in [true, false]) {
+    testWidgets('Linkrocket home owns navigation and remains accessible (mobile: $mobile)', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpShell(tester, size: Size(mobile ? 400 : 700, 800), mobile: mobile);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(destination('page /home'), findsOne);
+      handle.dispose();
+    });
+  }
+
   testWidgets('sidebar destinations are in the semantics tree', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpShell(tester, size: const Size(700, 800), mobile: false);
 
+    GoRouter.of(tester.element(find.text('page /home'))).go('/settings');
+    await tester.pumpAndSettle();
     for (final title in ['Home', 'Settings', 'Logs', 'About']) {
       expect(destination(title), findsOne, reason: '$title is missing from the semantics tree');
     }
-    final selected = destination('Home').evaluate().single;
+    final selected = destination('Settings').evaluate().single;
     expect(selected.getSemanticsData().flagsCollection.isSelected, Tristate.isTrue);
     // the page content stays reachable too
-    expect(find.semantics.byLabel('page /home'), findsOne);
+    expect(find.semantics.byLabel('page /settings'), findsOne);
     handle.dispose();
   });
 
@@ -103,6 +116,8 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpShell(tester, size: const Size(400, 800), mobile: true);
 
+    GoRouter.of(tester.element(find.text('page /home'))).go('/settings');
+    await tester.pumpAndSettle();
     for (final title in ['Home', 'Settings']) {
       expect(destination(title), findsOne);
     }

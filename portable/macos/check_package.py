@@ -34,10 +34,10 @@ def verify_image(name, payload, info, manifest, architecture):
             pos+=size
         if name=='MacOS/Linkrocket':
             image=bytes(code)
-            for symbol in (b'_OBJC_CLASS_$_NSStatusBar',b'statusItemWithLength:',b'windowShouldClose:',b'restoreLegacy:',b'toggleProxy:'):
+            for symbol in (b'_OBJC_CLASS_$_NSStatusBar',b'statusItemWithLength:',b'windowShouldClose:',b'restoreLegacy:',b'toggleProxy:',b'chooseNode:',b'chooseMode:',b'automatic:',b'recoverProxy:',b'_SCPreferencesCommitChanges',b'bezierPath',b'setRepresentedObject:'):
                 check(symbol in image,name+' menu entry missing '+symbol.decode())
             check(b'SecKeychainAddGenericPassword' not in image,name+' unexpectedly writes to Keychain')
-            for f in ('AppKit','WebKit','Security'):
+            for f in ('AppKit','WebKit','Security','SystemConfiguration'):
                 check(any(p.endswith('/'+f) for p in libraries),name+' missing '+f)
         if name=='Frameworks/hiddify-core.dylib':
             check(b'_parseCli\x00' in bytes(code),name+' CLI export')
@@ -78,10 +78,11 @@ def verify(path, architecture='universal'):
         check(all(not Path(n).is_absolute() and '..' not in Path(n).parts for n in z.namelist()),'unsafe paths')
         info=z.read(prefix+'Info.plist')
         p=plistlib.loads(info)
-        check(p['CFBundleIdentifier']=='dev.linkrocket.portable' and p['CFBundleShortVersionString']=='0.2.2' and p['CFBundleExecutable']=='Linkrocket' and p['LSMinimumSystemVersion']=='14.0','app metadata')
+        check(p['CFBundleIdentifier']=='dev.linkrocket.portable' and p['CFBundleShortVersionString']=='0.2.3' and p['CFBundleExecutable']=='Linkrocket' and p['LSMinimumSystemVersion']=='14.0','app metadata')
         manifest=z.read(prefix+'_CodeSignature/CodeResources')
         sealed=plistlib.loads(manifest)['files2']
         check({'Resources/Linkrocket.icns','Resources/geoip.dat','Resources/geosite.dat','Resources/licenses/Hiddify-App.md','Resources/licenses/Hiddify-Core.md','Resources/licenses/Xray-Core.txt'}<=set(sealed),'resources')
+        check(hashlib.sha256(z.read(prefix+'Resources/routing.json')).hexdigest()=='33a00e5c3502d8c24d4d6028aaf784587c73d2385eac77d4306d383e12b873f1','routing data')
         binaries=['MacOS/Linkrocket','Helpers/controller','Helpers/parser','Helpers/xray','Frameworks/hiddify-core.dylib']
         for n in binaries:
             f=z.getinfo(prefix+n)

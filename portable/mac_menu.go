@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -19,7 +20,7 @@ const (
 )
 
 // The Cocoa host uses private pipes so controls work while WebKit is
-// suspended. Never send addresses, credentials or node names to the menu.
+// suspended. Only display labels and per-snapshot menu IDs cross into the native menu.
 func (a *App) menuFlags(legacy bool) int {
 	flags := 0
 	if a.run != nil {
@@ -50,7 +51,7 @@ func readMenuCommands(ctx context.Context, in io.Reader, commands chan<- *menuCo
 			return
 		}
 		c := &menuCommand{op: code[0]}
-		if c.op == 'R' {
+		if c.op == 'R' || c.op == 'N' {
 			if _, err := io.ReadFull(in, c.key[:]); err != nil {
 				clear(c.key[:])
 				return
@@ -67,6 +68,8 @@ func readMenuCommands(ctx context.Context, in io.Reader, commands chan<- *menuCo
 
 func (a *App) menuAction(ctx context.Context, c *menuCommand, legacy string) error {
 	switch c.op {
+	case 'S', 'G':
+		return a.handle(ctx, Action{Op: "smart", Value: c.op == 'S'})
 	case 'C':
 		return a.handle(ctx, Action{Op: "start"})
 	case 'D':
@@ -81,6 +84,71 @@ func (a *App) menuAction(ctx context.Context, c *menuCommand, legacy string) err
 	}
 }
 
+// IDs are random for each snapshot. A click on an outdated menu must never
+// select whichever node happens to have the same position after a refresh.
+type nodeMenu struct {
+	revision uint64
+	actions  map[string]Action
+}
+
+func (menu *nodeMenu) snapshot(a *App) string {
+	if menu.actions != nil && menu.revision == a.menuRevision {
+		return ""
+	}
+	first := menu.actions == nil
+	menu.revision = a.menuRevision
+	menu.actions = make(map[string]Action)
+	count := 0
+	for _, p := range a.c.Profiles {
+		count += len(p.Nodes)
+	}
+	if first && count == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("#\n")
+	seen := make(map[string]int)
+	index := 0
+	for i := range a.c.Profiles {
+		p := &a.c.Profiles[i]
+		for j := range p.Nodes {
+			n := &p.Nodes[j]
+			if count > 30 && index%30 == 0 {
+				fmt.Fprintf(&b, ":%d – %d\n", index+1, min(index+30, count))
+			}
+			index++
+			token := id()
+			menu.actions[token] = Action{Op: "select", ID: p.ID, Tag: n.Name}
+			label := displayName(n.Name, n.Host)
+			if label == "" {
+				label = "VLESS"
+			}
+			seen[label]++
+			if seen[label] > 1 {
+				label = fmt.Sprintf("%s · %d", label, seen[label])
+			}
+			if n.Star {
+				label = "★ " + label
+			}
+			mark := '0'
+			if a.c.Source == p.ID && a.c.Tag == n.Name {
+				mark = '1'
+			}
+			fmt.Fprintf(&b, ">%c%s%s\n", mark, token, label)
+		}
+	}
+	b.WriteString(".\n")
+	return b.String()
+}
+
+func (menu *nodeMenu) selectNode(ctx context.Context, a *App, token string) error {
+	action, ok := menu.actions[token]
+	if !ok || menu.revision != a.menuRevision {
+		return errors.New("节点列表已更新，请重新选择")
+	}
+	return a.handle(ctx, action)
+}
+
 func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, legacy string) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -91,11 +159,18 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	last := -1
+	var menu nodeMenu
 	for {
 		a.mu.Lock()
 		_ = a.handle(ctx, Action{Op: "state"})
 		flags := a.menuFlags(hasLegacy)
+		rows := menu.snapshot(a)
 		a.mu.Unlock()
+		if rows != "" {
+			if _, err := io.WriteString(out, rows); err != nil {
+				return
+			}
+		}
 		if flags != last {
 			if _, e := fmt.Fprintf(out, "@%d\n", flags); e != nil {
 				return
@@ -111,7 +186,18 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 				return
 			}
 			a.mu.Lock()
-			err := a.menuAction(ctx, c, legacy)
+			var err error
+			// Native system settings are acknowledged independently of menu actions.
+			if c.op == 'y' || c.op == 'n' || c.op == 'a' {
+				a.systemProxy = map[byte]string{'y': "active", 'n': "local", 'a': "auto"}[c.op]
+				a.mu.Unlock()
+				continue
+			}
+			if c.op == 'N' {
+				err = menu.selectNode(ctx, a, string(c.key[:]))
+			} else {
+				err = a.menuAction(ctx, c, legacy)
+			}
 			last = a.menuFlags(hasLegacy)
 			a.mu.Unlock()
 			// Only fixed user-facing errors from menuAction are returned.

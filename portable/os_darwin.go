@@ -39,6 +39,7 @@ func platform() (Tools, error) {
 	if err != nil {
 		return t, errors.New("无法安全打开本机密钥，请检查 Local 目录权限和配置备份")
 	}
+	cleanupMacImports(dir)
 	done := make(chan struct{})
 	windowClosed = done
 	startMenu = func(ctx context.Context, a *App) {

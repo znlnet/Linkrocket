@@ -7,6 +7,7 @@ import 'package:hiddify/features/linkrocket/nodes.dart';
 
 part 'forms.dart';
 part 'visuals.dart';
+part 'network_panel.dart';
 
 const violet = Color(0xff6042fa);
 const iris = Color(0xffa08aff);
@@ -65,6 +66,8 @@ class RocketView extends StatefulWidget {
     required this.refresh,
     this.advanced,
     this.proxyWindow,
+    this.network,
+    this.systemProxy = '',
     this.demo = false,
     this.loading = false,
     this.mobileCamera = false,
@@ -88,6 +91,8 @@ class RocketView extends StatefulWidget {
   final VoidCallback ping;
   final VoidCallback? advanced;
   final VoidCallback? proxyWindow;
+  final NetworkCall? network;
+  final String systemProxy;
   final ValueChanged<RocketNode> choose;
   final ValueChanged<RocketNode> favorite;
   final ValueChanged<String> remove;
@@ -101,6 +106,7 @@ class RocketView extends StatefulWidget {
 }
 
 class _RocketViewState extends State<RocketView> {
+  bool collapsed = false;
   int page = 0;
   int filter = 0;
   int sort = 0;
@@ -171,6 +177,13 @@ class _RocketViewState extends State<RocketView> {
     showDialog<void>(
       context: context,
       builder: (c) => _Preferences(view: widget),
+    );
+  }
+
+  void showNetwork() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => NetworkPanel(request: widget.network!, nodes: widget.nodes, mobile: widget.mobileCamera),
     );
   }
 
@@ -253,7 +266,13 @@ class _RocketViewState extends State<RocketView> {
                                 ),
                               ),
                             ),
-                            if (wide) Text('仅代理已配置的应用', style: face(13, FontWeight.w500, hint(c))),
+                            if (wide)
+                              Text(switch (widget.systemProxy) {
+                                'active' => '系统网页代理已开启',
+                                'auto' => '连接时自动设置系统代理',
+                                'local' => '仅本地代理',
+                                _ => '仅代理已配置的应用',
+                              }, style: face(13, FontWeight.w500, hint(c))),
                             const SizedBox(width: 8),
                             TextButton.icon(
                               onPressed: widget.phase == Phase.connected ? widget.proxyWindow : null,
@@ -266,13 +285,20 @@ class _RocketViewState extends State<RocketView> {
 
                     Expanded(
                       child: wide
-                          ? Row(
-                              children: [
-                                Expanded(flex: 47, child: home(c, true)),
-                                VerticalDivider(width: 1, color: line(c)),
-                                Expanded(flex: 53, child: servers(c, true)),
-                              ],
-                            )
+                          ? collapsed
+                                ? Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 570),
+                                      child: home(c, true),
+                                    ),
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(flex: 47, child: home(c, true)),
+                                      VerticalDivider(width: 1, color: line(c)),
+                                      Expanded(flex: 53, child: servers(c, true)),
+                                    ],
+                                  )
                           : page == 0
                           ? home(c, false)
                           : servers(c, false),
@@ -336,7 +362,7 @@ class _RocketViewState extends State<RocketView> {
         ShaderMask(
           shaderCallback: brandGradient.createShader,
           blendMode: BlendMode.srcIn,
-          child: Icon(Icons.rocket_launch_rounded, color: Colors.white, size: wide ? 32 : 27),
+          child: Icon(Icons.rocket_launch_rounded, color: Colors.white, size: wide ? 29 : 24),
         ),
         const SizedBox(width: 9),
         Expanded(
@@ -361,6 +387,21 @@ class _RocketViewState extends State<RocketView> {
             ),
           ),
         ),
+        if (widget.network != null)
+          if (wide)
+            TextButton.icon(
+              onPressed: showNetwork,
+              icon: const Icon(Icons.article_outlined, size: 19),
+              label: const Text('日志与策略'),
+            )
+          else
+            IconButton(tooltip: '日志与策略', onPressed: showNetwork, icon: const Icon(Icons.article_outlined)),
+        if (wide)
+          IconButton(
+            tooltip: collapsed ? '展开节点列表' : '收起节点列表',
+            onPressed: () => setState(() => collapsed = !collapsed),
+            icon: Icon(collapsed ? Icons.view_sidebar_outlined : Icons.view_sidebar_rounded, color: ink(c)),
+          ),
         IconButton(
           tooltip: night(c) ? '浅色模式' : '深色模式',
           icon: Icon(night(c) ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined, color: ink(c)),
@@ -389,7 +430,12 @@ class _RocketViewState extends State<RocketView> {
       Phase.idle => '未连接',
       Phase.starting => '连接中',
       Phase.stopping => '正在断开',
-      Phase.connected => widget.proxyWindow == null ? '已连接' : '本地代理已启动',
+      Phase.connected =>
+        widget.proxyWindow == null
+            ? '已连接'
+            : widget.systemProxy == 'active'
+            ? '系统代理已启动'
+            : '本地代理已启动',
       Phase.failed => '连接失败',
       Phase.waiting => '等待网络',
       Phase.unreachable => '节点不可用',
@@ -457,6 +503,7 @@ class _RocketViewState extends State<RocketView> {
                               return;
                             }
                             setState(() {
+                              collapsed = false;
                               filter = 0;
                               search.clear();
                             });

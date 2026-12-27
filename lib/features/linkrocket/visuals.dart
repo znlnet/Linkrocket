@@ -15,7 +15,13 @@ class _Flag extends StatelessWidget {
     ),
     child: n.country.isEmpty
         ? Icon(Icons.language_rounded, size: size * .7, color: accent(c))
-        : CircleFlag(n.country, size: size),
+        : Stack(
+            alignment: Alignment.center,
+            children: [
+              Text(n.country.toUpperCase(), style: face(size * .34, semi, accent(c))),
+              CircleFlag(n.country, size: size),
+            ],
+          ),
   );
 }
 

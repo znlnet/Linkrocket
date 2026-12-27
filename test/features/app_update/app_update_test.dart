@@ -167,7 +167,13 @@ void main() {
       expect(release.allowCustomUpdateChecker, isFalse, reason: '$release');
       expect(InstallKind.detect(release), InstallKind.store, reason: '$release');
     }
-    expect(Release.general.allowCustomUpdateChecker, isTrue);
+  });
+
+  test('Linkrocket does not query upstream updates or configure Sentry', () {
+    for (final release in Release.values) {
+      expect(release.allowCustomUpdateChecker, isFalse, reason: '$release');
+    }
+    expect(Environment.sentryDSN, isEmpty);
   });
 
   test('an MSIX package runs from WindowsApps', () {

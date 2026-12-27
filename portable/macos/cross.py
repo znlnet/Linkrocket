@@ -7,11 +7,16 @@ import subprocess
 def stubs(where):
     libs={
         'objc':('/usr/lib/libobjc.A.dylib',['NSObject'],['objc_msgSend','objc_msgSend_stret','objc_autoreleasePoolPush','objc_autoreleasePoolPop','objc_alloc','objc_retain','objc_release','objc_autorelease','objc_alloc_init','objc_opt_new','objc_opt_self','objc_msgSendSuper2','_objc_empty_cache']),
-        'Foundation':(None,['NSString','NSBundle','NSURL','NSURLRequest','NSTimer'],[]),
-        'CoreFoundation':(None,[],['__CFConstantStringClassReference']),
-        'AppKit':(None,['NSApplication','NSMenu','NSMenuItem','NSAlert','NSScreen','NSWindow','NSStatusBar','NSImage'],[]),
+        'Foundation':(None,['NSString','NSBundle','NSURL','NSURLRequest','NSTimer','NSNumber','NSDictionary','NSUserDefaults','NSMutableDictionary'],[]),
+        'CoreFoundation':(None,[],['__CFConstantStringClassReference','CFRelease']),
+        'AppKit':(None,['NSApplication','NSMenu','NSMenuItem','NSAlert','NSScreen','NSWindow','NSStatusBar','NSImage','NSBezierPath','NSColor'],[]),
         'WebKit':(None,['WKWebView','WKWebViewConfiguration','WKWebsiteDataStore'],[]),
-        'Security':(None,[],['SecKeychainFindGenericPassword','SecKeychainItemFreeContent'])}
+        'Security':(None,[],['SecKeychainFindGenericPassword','SecKeychainItemFreeContent','AuthorizationCreate','AuthorizationFree']),
+        'SystemConfiguration':(None,[],['SCDynamicStoreCopyValue','SCDynamicStoreCopyProxies',
+          'SCPreferencesCreateWithAuthorization','SCPreferencesLock','SCPreferencesUnlock',
+          'SCPreferencesCommitChanges','SCPreferencesApplyChanges','SCNetworkServiceCopy',
+          'SCNetworkServiceCopyProtocol','SCNetworkProtocolGetConfiguration','SCNetworkProtocolGetEnabled',
+          'SCNetworkProtocolSetConfiguration'])}
     out=[]
     for name,(lib,classes,symbols) in libs.items():
         install=lib or '/System/Library/Frameworks/'+name+'.framework/Versions/'+('C' if name in ('AppKit','Foundation') else 'A')+'/'+name

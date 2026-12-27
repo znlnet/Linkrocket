@@ -9,6 +9,7 @@ import 'package:hiddify/core/utils/exception_handler.dart';
 import 'package:hiddify/core/utils/json_converters.dart';
 import 'package:hiddify/core/utils/preferences_utils.dart';
 import 'package:hiddify/features/crash_report/notifier/trace_session_notifier.dart';
+import 'package:hiddify/features/linkrocket/mobile_network.dart';
 import 'package:hiddify/features/log/model/log_level.dart';
 import 'package:hiddify/features/profile/data/profile_parser.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
@@ -602,7 +603,10 @@ abstract class ConfigOptions {
     // };
 
     final mode = ref.watch(serviceMode);
-    final level = ref.watch(logLevel);
+    final preferred = ref.watch(logLevel);
+    final level = ref.watch(mobileRecording) && preferred.index > LogLevel.info.index ? LogLevel.info : preferred;
+    final currentRules = ref.watch(rulesNotifierProvider);
+    final offline = ref.watch(mobileRouting);
     // a trace session's end goes with trace only: the session starts before the level changes and
     // ends after it changes back, so each is one change of these options, one reconnect
     final traceUntil = level == LogLevel.trace ? ref.watch(traceSessionProvider) : null;
@@ -705,8 +709,8 @@ abstract class ConfigOptions {
       routeRule:
           RouteRule(
                 rules: ref.watch(rocketSmart)
-                    ? ref.watch(rulesNotifierProvider)
-                    : ref.watch(rulesNotifierProvider).where((r) => BuiltinRule.of(r) == BuiltinRule.bypassLan),
+                    ? offline?.merge(currentRules) ?? currentRules
+                    : currentRules.where((r) => BuiltinRule.of(r) == BuiltinRule.bypassLan),
               ).toProto3Json()!
               as Map<String, dynamic>,
     );

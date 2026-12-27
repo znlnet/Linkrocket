@@ -5,6 +5,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <Security/Security.h>
+#import <SystemConfiguration/SystemConfiguration.h>
 #endif
 #include <sys/wait.h>
 #include <spawn.h>
@@ -49,7 +50,9 @@ static void closeFD(int *fd) {
     *fd = -1;
 }
 
+static void releaseSystemProxy(void);
 static void stopController(void) {
+    releaseSystemProxy();
     [monitor invalidate];
     monitor = nil;
     closeFD(&controlFD); // EOF asks the controller to stop its proxy and exit
@@ -142,6 +145,10 @@ static void installMenu(void) {
 
 static NSStatusItem *statusItem;
 static NSMenuItem *summaryItem, *toggleItem, *browserItem, *restoreItem;
+static NSMenuItem *nodesItem, *modeItem, *smartItem, *globalItem;
+static NSMenu *buildingMenu, *currentGroup;
+static NSMenuItem *groupItem;
+static id menuHost;
 static BOOL pending;
 static int menuFlags = -1;
 enum { Running = 1, Selected = 2, Legacy = 4, Smart = 8 };
@@ -155,6 +162,9 @@ static void messageBox(NSString *title, NSString *detail) {
     [alert release];
 }
 
+#include "SystemProxy.h"
+#include "RocketIcon.h"
+static NSMenuItem *autoItem,*recoverItem;
 static void updateStatus(void) {
     BOOL ready=menuFlags>=0;
     BOOL running=ready && (menuFlags & Running);
@@ -165,22 +175,27 @@ static void updateStatus(void) {
                       : @"Linkrocket · 本机代理已停止";
     }
     if (pending) state=@"Linkrocket · 正在处理…";
+    if (running && applied && !pending) state=(menuFlags & Smart) ? @"系统网页代理 · 智能分流" : @"系统网页代理 · 全局代理";
+    static char reported;
+    char status=applied && running ? 'y' : automaticProxy() && !running ? 'a' : 'n';
+    if (ready && !quitting && status!=reported && write(controlFD,&status,1)==1) reported=status;
     [summaryItem setTitle:state];
-    [toggleItem setTitle:running ? @"停止本机代理" : (selected ? @"启动本机代理" : @"打开窗口添加节点…")];
+    [autoItem setState:automaticProxy() ? 1 : 0];
+    [autoItem setEnabled:ready && !pending && !changing];
+    [recoverItem setHidden:!ready || !lastProxy() || (running && applied && automaticProxy())];
+    [toggleItem setTitle:running ? @"断开连接" : (selected ? @"连接当前节点" : @"打开窗口添加节点…")];
     [toggleItem setEnabled:ready && !pending];
     [browserItem setEnabled:running && !pending];
+    [nodesItem setEnabled:selected && !pending];
+    [modeItem setEnabled:ready && !pending];
+    [smartItem setState:(ready && (menuFlags & Smart)) ? 1 : 0];
+    [globalItem setState:(ready && !(menuFlags & Smart)) ? 1 : 0];
+    [modeItem setTitle:ready ? ((menuFlags & Smart) ? @"代理模式 · 智能分流" : @"代理模式 · 全局代理") : @"代理模式"];
     [restoreItem setHidden:!ready || !(menuFlags & Legacy)];
     [restoreItem setEnabled:!pending];
     NSStatusBarButton *button=[statusItem button];
     [button setToolTip:state];
-    NSImage *image=[NSImage imageWithSystemSymbolName:running ? @"paperplane.fill" : @"paperplane"
-                           accessibilityDescription:running ? @"Linkrocket 本机代理运行中" : @"Linkrocket 本机代理已停止"];
-    if (image) {
-        [image setTemplate:YES];
-        [button setImage:image];
-    } else {
-        [button setTitle:running ? @"●" : @"LR"];
-    }
+    [button setImage:rocketImage(running)];
 }
 
 static NSMenuItem *entry(NSMenu *menu, NSString *title, SEL action, id target) {
@@ -198,6 +213,18 @@ static void installStatusItem(id host) {
     [menu addItem:[NSMenuItem separatorItem]];
     entry(menu,@"显示主窗口",@selector(showWindow:),host);
     toggleItem=entry(menu,@"启动本机代理",@selector(toggleProxy:),host);
+    menuHost=host;
+    nodesItem=entry(menu,@"切换节点",NULL,nil);
+    modeItem=entry(menu,@"代理模式",NULL,nil);
+    NSMenu *modes=[[NSMenu alloc] initWithTitle:@"代理模式"];
+    [modes setAutoenablesItems:NO];
+    smartItem=entry(modes,@"智能分流",@selector(chooseMode:),host);
+    globalItem=entry(modes,@"全局代理",@selector(chooseMode:),host);
+    [modeItem setSubmenu:modes];
+    [modes release];
+    [menu addItem:[NSMenuItem separatorItem]];
+    autoItem=entry(menu,@"自动设置系统代理",@selector(automatic:),host);
+    recoverItem=entry(menu,@"恢复系统代理",@selector(recoverProxy:),host);
     browserItem=entry(menu,@"打开代理浏览器",@selector(openBrowser:),host);
     restoreItem=entry(menu,@"从旧版恢复配置…",@selector(restoreLegacy:),host);
     [menu addItem:[NSMenuItem separatorItem]];
@@ -216,8 +243,43 @@ static void sendCommand(const void *bytes, size_t length) {
     updateStatus();
 }
 
-// The first line starts the web UI. Later lines only convey menu flags
-// and fixed messages. Reads can contain multiple lines or a partial line.
+// Stage the whole list before replacement, including when pipe reads split
+// an individual UTF-8 label or span several groups of nodes.
+static void nodeLine(void) {
+    if (line[0]=='#') {
+        [buildingMenu release];
+        buildingMenu=[[NSMenu alloc] initWithTitle:@"切换节点"];
+        [buildingMenu setAutoenablesItems:NO];
+        currentGroup=buildingMenu;
+        groupItem=nil;
+    } else if (line[0]==':' && buildingMenu) {
+        NSString *title=[NSString stringWithUTF8String:line+1];
+        groupItem=entry(buildingMenu,title,NULL,nil);
+        NSMenu *group=[[NSMenu alloc] initWithTitle:title];
+        [group setAutoenablesItems:NO];
+        [groupItem setSubmenu:group];
+        currentGroup=group;
+        [group release];
+    } else if (line[0]=='>' && buildingMenu && strlen(line)>34) {
+        char token[33]={0};
+        memcpy(token,line+2,32);
+        NSString *title=[NSString stringWithUTF8String:line+34];
+        NSMenuItem *node=entry(currentGroup,title,@selector(chooseNode:),menuHost);
+        [node setRepresentedObject:[NSString stringWithUTF8String:token]];
+        if (line[1]=='1') {
+            [node setState:1];
+            [groupItem setState:1];
+        }
+    } else if (line[0]=='.' && buildingMenu) {
+        [nodesItem setSubmenu:buildingMenu];
+        [buildingMenu release];
+        buildingMenu=nil;
+        currentGroup=nil;
+        groupItem=nil;
+    }
+}
+
+// The first line starts the web UI. Later lines contain menu state only.
 static void handleLine(void) {
     if (line[0]=='!') {fail([NSString stringWithUTF8String:line+1]);return;}
     if (!endpoint) {
@@ -229,11 +291,18 @@ static void handleLine(void) {
         [view loadRequest:[NSURLRequest requestWithURL:endpoint]];
         return;
     }
+    if (line[0] && strchr("#:>.",line[0])) {nodeLine();return;}
     if (!line[0] || !strchr("@=+-",line[0])) return;
     char *end=NULL;
     long value=strtol(line+1,&end,10);
     if (end==line+1 || value<0 || value>15 || (*end && *end!=' ')) return;
+    BOOL first=menuFlags<0;
+    BOOL wasRunning=!first && (menuFlags & Running);
     menuFlags=(int)value;
+    BOOL running=(menuFlags & Running)!=0;
+    if (first && lastProxy()) setSystemProxy(NO);
+    if (running && !wasRunning && automaticProxy()) setSystemProxy(YES);
+    if (wasRunning && !running && applied) setSystemProxy(NO);
     if (line[0]!='@') pending=NO;
     updateStatus();
     if ((line[0]=='-' || line[0]=='+') && *end==' ') {
@@ -264,7 +333,30 @@ static void handleLine(void) {
     else if (menuFlags & Selected) sendCommand("C",1);
     else [self showWindow:nil];
 }
+- (void)automatic:(id)sender {
+    if (changing || pending || menuFlags<0) return;
+    BOOL enable=!automaticProxy();
+    [[NSUserDefaults standardUserDefaults] setBool:!enable forKey:optOutKey];
+    if (menuFlags & Running) setSystemProxy(enable);
+    updateStatus();
+}
+- (void)recoverProxy:(id)sender {
+    if (changing || pending || menuFlags<0) return;
+    setSystemProxy(NO);
+    updateStatus();
+}
 - (void)openBrowser:(id)sender {sendCommand("B",1);}
+- (void)chooseMode:(NSMenuItem*)sender {
+    if (menuFlags<0 || pending || (sender==smartItem)==((menuFlags & Smart)!=0)) return;
+    sendCommand(sender==smartItem ? "S" : "G",1);
+}
+- (void)chooseNode:(NSMenuItem*)sender {
+    const char *token=[[sender representedObject] UTF8String];
+    if (!token || strlen(token)!=32) return;
+    unsigned char command[33]={'N'};
+    memcpy(command+1,token,32);
+    sendCommand(command,sizeof(command));
+}
 - (void)restoreLegacy:(id)sender {
     if (pending || menuFlags<0 || !(menuFlags & Legacy)) return;
     [self showWindow:nil];
@@ -308,19 +400,31 @@ static void handleLine(void) {
     monitor=[NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(poll:) userInfo:nil repeats:YES];
 }
 - (void)poll:(NSTimer*)t {
-    if (quitting) return;
-    char batch[4096];
-    ssize_t n=read(outputFD,batch,sizeof(batch));
-    if (n<0 && errno!=EAGAIN && errno!=EINTR) {fail(@"无法读取本机服务状态。");return;}
-    for (ssize_t i=0;i<n;i++) {
-        if (batch[i]=='\n') {
-            line[lineLength]=0;
-            lineLength=0;
-            handleLine();
-            if (quitting) return;
-        } else {
-            if (lineLength>=sizeof(line)-1) {fail(@"本机服务返回了无效状态。");return;}
-            line[lineLength++]=batch[i];
+    if (quitting || changing) return;
+    static unsigned probe;
+    if (++probe%20==0 && applied && menuFlags>=0 && (menuFlags & Running) && automaticProxy()) {
+        NSString *current=primaryService();
+        if (current && ![current isEqualToString:[lastProxy() objectForKey:@"service"]]) {
+            setSystemProxy(NO);
+            if (!lastProxy()) setSystemProxy(YES);
+            updateStatus();
+        }
+    }
+    for (int round=0;round<16;round++) {
+        char batch[16384];
+        ssize_t n=read(outputFD,batch,sizeof(batch));
+        if (n<0 && errno!=EAGAIN && errno!=EINTR) {fail(@"无法读取本机服务状态。");return;}
+        if (n<=0) break;
+        for (ssize_t i=0;i<n;i++) {
+            if (batch[i]=='\n') {
+                line[lineLength]=0;
+                lineLength=0;
+                handleLine();
+                if (quitting) return;
+            } else {
+                if (lineLength>=sizeof(line)-1) {fail(@"本机服务返回了无效状态。");return;}
+                line[lineLength++]=batch[i];
+            }
         }
     }
     if (!endpoint && ++ticks>160) {fail(@"本机服务启动超时，请重新打开 Linkrocket。");return;}

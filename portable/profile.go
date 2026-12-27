@@ -37,6 +37,7 @@ type Profile struct {
 	Nodes         []Node
 }
 type Config struct {
+	Policy             Policy
 	Smart              bool
 	Theme, Source, Tag string
 	Profiles           []Profile
@@ -152,57 +153,97 @@ func publicDial(ctx context.Context, network, address string) (net.Conn, error) 
 	}
 	return nil, errors.New("订阅主机不可访问")
 }
+func subscriptionRedirect(req *http.Request, via []*http.Request) error {
+	// Go adds the full previous URL (including tokens) on HTTPS redirects.
+	req.Header.Del("Referer")
+	if len(via) > 4 || req.URL.Scheme != "https" || req.URL.Hostname() == "" || req.URL.User != nil {
+		return invalid
+	}
+	return nil
+}
+
 func download(ctx context.Context, link string) ([]byte, error) {
+	transport := &http.Transport{DialContext: publicDial, DisableKeepAlives: true}
+	return downloadWith(ctx, link, transport)
+}
+
+func downloadWith(ctx context.Context, link string, transport http.RoundTripper) ([]byte, error) {
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
-		return nil, invalid
+		return nil, errors.New("请使用公网 HTTPS 订阅地址")
 	}
-	client := &http.Client{Transport: &http.Transport{DialContext: publicDial, DisableKeepAlives: true}, Timeout: 18 * time.Second,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > 4 || req.URL.Scheme != "https" || req.URL.User != nil {
-				return invalid
-			}
-			return nil
-		}}
+	client := &http.Client{Transport: transport, Timeout: 18 * time.Second, CheckRedirect: subscriptionRedirect}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
-		return nil, invalid
+		return nil, errors.New("订阅地址格式无效")
 	}
 	req.Header.Set("User-Agent", "Linkrocket/0.2 (VLESS)")
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		var dns *net.DNSError
+		var netErr net.Error
+		switch {
+		case errors.As(err, &dns):
+			return nil, errors.New("无法解析订阅域名，请检查网络或 DNS")
+		case errors.As(err, &netErr) && netErr.Timeout():
+			return nil, errors.New("订阅下载超时，请稍后重试")
+		case errors.Is(err, invalid):
+			return nil, errors.New("订阅重定向不安全或次数过多")
+		default:
+			return nil, errors.New("订阅下载失败，请检查网络、地址和 HTTPS 证书")
+		}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return nil, invalid
+		return nil, fmt.Errorf("订阅下载失败（HTTP %d），请检查订阅有效期和访问权限", res.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 2<<20+1))
-	if err != nil || len(b) > 2<<20 {
-		return nil, invalid
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxSize+1))
+	if err != nil {
+		return nil, errors.New("未能完整下载订阅，请重试")
+	}
+	if len(b) > maxSize {
+		return nil, errors.New("订阅文件超过 2 MiB")
 	}
 	return b, nil
 }
 func links(data []byte, remote bool) ([]byte, error) {
-	s := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
-	if !strings.Contains(s, "://") {
-		clean := strings.Join(strings.Fields(s), "")
-		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-			if raw, err := enc.DecodeString(clean); err == nil {
-				s = string(raw)
-				break
-			}
+	s := trimText(string(data))
+	if remote {
+		var err error
+		s, err = subscriptionText(data)
+		if err != nil {
+			return nil, err
 		}
 	}
 	scanner := bufio.NewScanner(strings.NewReader(s))
+	scanner.Buffer(make([]byte, 4096), maxSize+1)
 	var lines []string
 	for scanner.Scan() {
-		l := strings.TrimSpace(scanner.Text())
+		l := trimText(scanner.Text())
 		if l == "" {
 			continue
 		}
+		if remote && !strings.Contains(l, "://") {
+			if raw, ok := decodeText(l); ok && strings.HasPrefix(strings.ToLower(raw), "vless://") {
+				l = raw
+			}
+		}
+		if len(l) > 65536 || !strings.HasPrefix(strings.ToLower(l), "vless://") || strings.ContainsAny(l, "\x00\r\n") {
+			if remote {
+				continue
+			}
+			return nil, invalid
+		}
+		head, fragment, hasTag := strings.Cut(l, "#")
+		l = "vless://" + strings.TrimSpace(head[len("vless://"):])
+		if hasTag {
+			if _, err := url.PathUnescape(fragment); err != nil {
+				fragment = url.PathEscape(fragment)
+			}
+			l += "#" + fragment
+		}
 		u, e := url.Parse(l)
-		if e != nil || u.Scheme != "vless" || u.User == nil || u.User.Username() == "" || u.Hostname() == "" || u.Port() == "" || strings.ContainsAny(l, "\x00\r\n") {
+		if e != nil || u.Scheme != "vless" || u.User == nil || u.User.Username() == "" || u.Hostname() == "" || u.Port() == "" {
 			if remote {
 				continue
 			}
@@ -215,7 +256,7 @@ func links(data []byte, remote bool) ([]byte, error) {
 			}
 			return nil, invalid
 		}
-		if len(lines) >= 512 {
+		if len(lines) >= maxNodes {
 			return nil, errors.New("单次最多支持 512 个节点")
 		}
 		lines = append(lines, l)
@@ -290,7 +331,7 @@ func (t Tools) parse(ctx context.Context, data []byte, remote bool) ([]Node, err
 		if json.Unmarshal(b, &ob) != nil || ob.Protocol != "vless" || ob.Settings.Address == "" || ob.Settings.ID == "" || ob.Settings.Port < 1 || ob.Settings.Port > 65535 {
 			continue
 		}
-		label := clean(ob.Tag)
+		label := displayName(ob.Tag, ob.Settings.Address)
 		if label == "" || strings.Contains(label, ob.Settings.ID) {
 			label = "VLESS"
 		}
@@ -311,7 +352,7 @@ func (t Tools) importProfile(ctx context.Context, p Profile, text string) (Profi
 	if p.URL != "" {
 		b, err := download(ctx, p.URL)
 		if err != nil {
-			return p, errors.New("订阅下载失败，原有配置保持不变")
+			return p, err
 		}
 		data = b
 	}

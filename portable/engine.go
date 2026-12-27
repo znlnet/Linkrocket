@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -16,23 +17,69 @@ import (
 
 const proxyAddr = "127.0.0.1:17890"
 
-func engineConfig(n Node, smart bool, port int) ([]byte, error) {
+func engineConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string) ([]byte, error) {
 	var ob object
 	if json.Unmarshal(n.Raw, &ob) != nil || ob["protocol"] != "vless" {
 		return nil, invalid
 	}
 	ob["tag"] = "selected"
-	rules := []object{{"type": "field", "ip": []string{"geoip:private"}, "outboundTag": "direct"}}
-	strategy := "AsIs"
-	if smart {
-		strategy = "IPIfNonMatch"
-		rules = append(rules, object{"type": "field", "domain": []string{"geosite:cn"}, "outboundTag": "direct"}, object{"type": "field", "ip": []string{"geoip:cn"}, "outboundTag": "direct"})
+	choices := map[string]string{}
+	outbounds := []object{ob, {"tag": "direct", "protocol": "freedom"}}
+	if c.Smart && book != nil {
+		if err := c.Policy.validate(book); err != nil {
+			return nil, err
+		}
+		prof := book.Profiles[c.Policy.profile()]
+		// Xray sends unmatched requests to its first outbound after IPIfNonMatch.
+		if prof.Final == "direct" {
+			outbounds[0], outbounds[1] = outbounds[1], outbounds[0]
+		}
+		for _, r := range prof.Rules {
+			if r.Dest == "reject" {
+				outbounds = append(outbounds, object{"tag": "reject", "protocol": "blackhole"})
+				break
+			}
+		}
+		if c.Policy.profile() == "lazy_group" {
+			for group, def := range book.Groups {
+				dest := c.Policy.Groups[group]
+				if dest == "" {
+					dest = def
+				}
+				if dest == "direct" || dest == "proxy" {
+					choices[group] = dest
+					continue
+				}
+				choices[group] = "proxy"
+				node := groupNode(c, dest)
+				if node == nil {
+					continue
+				}
+				var extra object
+				if json.Unmarshal(node.Raw, &extra) != nil || extra["protocol"] != "vless" {
+					return nil, invalid
+				}
+				tag := fmt.Sprintf("group%d", len(outbounds))
+				extra["tag"] = tag
+				choices[group] = tag
+				labels[tag] = displayName(node.Name, node.Host)
+				outbounds = append(outbounds, extra)
+			}
+		}
+	}
+	route, err := routing(c.Smart, c.Policy, book, choices)
+	if err != nil {
+		return nil, err
+	}
+	log := object{"loglevel": "none", "error": "none", "access": "none"}
+	if capture {
+		log = object{"loglevel": "warning", "access": "", "error": "none", "dnsLog": false}
 	}
 	return json.Marshal(object{
-		"log":       object{"loglevel": "none", "access": "none", "error": "none"},
-		"inbounds":  []object{{"protocol": "mixed", "listen": "127.0.0.1", "port": port, "settings": object{"udp": false}}},
-		"outbounds": []object{ob, {"tag": "direct", "protocol": "freedom"}},
-		"routing":   object{"domainStrategy": strategy, "rules": rules},
+		"log":       log,
+		"inbounds":  []object{{"tag": "client", "protocol": "mixed", "listen": "127.0.0.1", "port": port, "settings": object{"udp": false}}},
+		"outbounds": outbounds,
+		"routing":   route,
 	})
 }
 
@@ -57,7 +104,13 @@ type Engine struct {
 	start    time.Time
 }
 
-func (t Tools) start(n Node, smart bool) (*Engine, error) {
+func (a *App) startEngine(c Config) (*Engine, error) {
+	t := a.t
+	node := c.current()
+	if node == nil {
+		return nil, invalid
+	}
+	n := *node
 	front, e := net.Listen("tcp4", proxyAddr)
 	if e != nil {
 		return nil, errors.New("本机 17890 端口已被占用，请关闭其他代理实例")
@@ -74,12 +127,16 @@ func (t Tools) start(n Node, smart bool) (*Engine, error) {
 	}
 	addr := inner.Addr().(*net.TCPAddr)
 	inner.Close()
-	b, e := engineConfig(n, smart, addr.Port)
+	labels := map[string]string{"selected": displayName(n.Name, n.Host)}
+	b, e := engineConfig(n, c, addr.Port, a.recording, a.book, labels)
 	if e != nil {
 		return nil, e
 	}
 	cmd := exec.Command(t.Engine, "run", "-format", "json", "-c", "stdin:")
 	cmd.Stdin = bytes.NewReader(b)
+	if a.recording {
+		cmd.Stdout = &accessWriter{activity: &a.activity, labels: labels}
+	}
 	cmd.Dir = t.Assets
 	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+t.Assets)
 	prepare(cmd)

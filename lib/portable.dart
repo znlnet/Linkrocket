@@ -28,6 +28,7 @@ class _PortableState extends State<Portable> {
   Set<String> stars = {};
   RocketNode? selected;
   ThemeMode theme = ThemeMode.system;
+  String systemProxy = '';
   bool smart = true;
   bool busy = false;
   bool polling = false;
@@ -41,6 +42,7 @@ class _PortableState extends State<Portable> {
   DateTime? lastTime;
   int serial = 0;
   int failures = 0;
+  String? importError;
   Timer? timer;
   @override
   void initState() {
@@ -90,6 +92,7 @@ class _PortableState extends State<Portable> {
     sources = origins;
     nodes = items;
     stars = pins;
+    systemProxy = s['systemProxy'] as String? ?? '';
     smart = s['smart'] as bool;
     theme = ThemeMode.values.byName(s['theme'] as String);
     phase = s['running'] == true ? Phase.connected : Phase.idle;
@@ -111,9 +114,24 @@ class _PortableState extends State<Portable> {
     since = next;
   }
 
+  Future<Map<String, dynamic>> network(Map<String, dynamic> request) async {
+    final response = await http
+        .post(
+          Uri.base.resolve('/rpc'),
+          headers: {'Authorization': 'Bearer $_token', 'Content-Type': 'application/json'},
+          body: jsonEncode(request),
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode != 200) throw const FormatException();
+    final state = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    if (state['error'] != null) throw FormatException(state['error'] as String);
+    return state;
+  }
+
   Future<bool> call(String op, [Map<String, dynamic> extra = const {}]) async {
     if (busy || !mounted) return false;
     final read = op == 'state';
+    if (op == 'add') importError = null;
     final token = ++serial;
     if (read) {
       polling = true;
@@ -142,12 +160,16 @@ class _PortableState extends State<Portable> {
         failures = 0;
       });
       if (state['error'] != null) {
-        say(state['error'] as String);
+        if (op == 'add') {
+          importError = state['error'] as String;
+        } else {
+          say(state['error'] as String);
+        }
         return false;
       }
       if (state['notice'] != null) say(state['notice'] as String);
       if (op == 'refresh') say('订阅已更新');
-      if (op == 'add') say('已导入节点');
+      if (op == 'add' && sources.isNotEmpty) say('已导入 ${sources.first.count} 个节点');
       if (op == 'ping') say('已测量当前来源的 TCP 延迟');
       return true;
     } catch (_) {
@@ -159,7 +181,11 @@ class _PortableState extends State<Portable> {
           since = null;
           up = down = 0;
         });
-        say('无法联系本机服务，请重新打开 Linkrocket');
+        if (op == 'add') {
+          importError = '本机服务未响应，请检查节点列表后重试';
+        } else {
+          say('无法联系本机服务，请重新打开 Linkrocket');
+        }
       }
       return false;
     } finally {
@@ -208,8 +234,14 @@ class _PortableState extends State<Portable> {
         ping: () => call('ping'),
         refresh: (id) => call('refresh', {'id': id}),
         remove: (id) => call('remove', {'id': id}),
+        network: network,
+        systemProxy: systemProxy,
         proxyWindow: () => call('browser'),
-        add: (data) => call('add', {'text': data.text, 'name': data.name, 'hours': data.interval}),
+        add: (data) async {
+          final ok = await call('add', {'text': data.text, 'name': data.name, 'hours': data.interval});
+          if (!ok && importError != null) throw FormatException(importError!);
+          return ok;
+        },
         scan: () async {
           final result = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
           final bytes = result?.files.single.bytes;

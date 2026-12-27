@@ -2,6 +2,7 @@
 import argparse, base64, gzip, hashlib, json, os, plistlib, shutil, struct, subprocess, sys, tarfile, tempfile, zipfile
 from pathlib import Path
 from cross import compile_host
+from rules import compile_rules
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT/'portable/macos'
@@ -72,12 +73,13 @@ def build(cache,out,temp):
     for p in [mac,helpers,licenses,libs]:p.mkdir(parents=True)
     plist=dict(CFBundleDisplayName='Linkrocket',CFBundleName='Linkrocket',CFBundleExecutable='Linkrocket',
         CFBundleIdentifier='dev.linkrocket.portable',CFBundleIconFile='Linkrocket.icns',CFBundleInfoDictionaryVersion='6.0',
-        CFBundlePackageType='APPL',CFBundleShortVersionString='0.2.2',CFBundleVersion='4',
+        CFBundlePackageType='APPL',CFBundleShortVersionString='0.2.3',CFBundleVersion='5',
         CFBundleDevelopmentRegion='zh_CN',CFBundleSupportedPlatforms=['MacOSX'],NSPrincipalClass='NSApplication',
         LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,LSMultipleInstancesProhibited=True,
         NSAppTransportSecurity={'NSAllowsLocalNetworking':True},
-        NSHumanReadableCopyright='Linkrocket 0.2.2 · Based on Hiddify App & Core 5.9.15 · Xray Core 26.12.22')
+        NSHumanReadableCopyright='Linkrocket 0.2.3 · Based on Hiddify App & Core 5.9.15 · Xray Core 26.12.22')
     (contents/'Info.plist').write_bytes(plistlib.dumps(plist))
+    compile_rules(cache/'routing',res)
     icon(res/'Linkrocket.icns')
     ui=(ROOT/'portable/ui.html').read_bytes()
     if len(ui)<1000000 or b'rocketSession' not in ui:raise ValueError('Missing desktop Flutter UI')
@@ -87,7 +89,7 @@ def build(cache,out,temp):
         macro='-DHIDDIFY_LAUNCHER_LIBRARY="../Frameworks/hiddify-core.dylib"'
         if sys.platform=='darwin':
             cc=['xcrun','clang','-O2','-arch','arm64' if arch=='aarch64' else arch,'-mmacosx-version-min=14.0']
-            run(*cc,'-fblocks','-fno-objc-arc',SRC/'Linkrocket.m','-o',temp/('Linkrocket.'+arch),'-framework','Cocoa','-framework','Security','-framework','WebKit')
+            run(*cc,'-fblocks','-fno-objc-arc',SRC/'Linkrocket.m','-o',temp/('Linkrocket.'+arch),'-framework','Cocoa','-framework','Security','-framework','WebKit','-framework','SystemConfiguration')
         else:
             cc=['zig','cc','-target',arch+'-macos.14.0','-O2','-Wl,-headerpad,0x1000']
             compile_host(SRC/'Linkrocket.m',temp,arch)
@@ -103,6 +105,8 @@ def build(cache,out,temp):
                 dst.write_bytes(raw)
     for name in ['Linkrocket','controller','parser','xray']:
         fat((mac if name=='Linkrocket' else helpers)/name,[temp/(name+'.'+a) for a in ('x86_64','aarch64')])
+        # Only the universal file is signed. Release temporary thin copies.
+        for a in ('x86_64','aarch64'):(temp/(name+'.'+a)).unlink()
     with tarfile.open(cache/'hiddify-lib-macos.tar.gz') as tar:
         info=tar.getmember('./hiddify-core.dylib')
         if not info.isfile():raise ValueError(info.name)
@@ -115,7 +119,7 @@ def build(cache,out,temp):
     assets,_=json.JSONDecoder().raw_decode(ui.split(b'const assets=',1)[1].decode())
     (licenses/'Flutter-NOTICES.txt').write_bytes(gzip.decompress(base64.b64decode(assets['NOTICES'])))
     (licenses/'Bundled-UI.txt').write_bytes(b'\n'.join(chunk.split(b'</script>')[0] for chunk in ui.split(b'<script type="text/plain">')[1:]))
-    (licenses/'Sources.txt').write_text('Linkrocket 0.2.2 macOS development build, 2026-12-27\nhttps://github.com/znlnet/Linkrocket/tree/linkrocket\nhttps://github.com/hiddify/hiddify-app/tree/v5.9.15\nhttps://github.com/hiddify/hiddify-core/tree/v5.9.15\nhttps://github.com/XTLS/Xray-core/tree/v26.12.22\nhttps://github.com/flutter/flutter/tree/3.38.5\n'+''.join(sha256+'  '+url+n+'\n' for n,(url,sha256) in FILES.items()))
+    (licenses/'Sources.txt').write_text('Linkrocket 0.2.3 macOS development build, 2026-12-27\nhttps://github.com/znlnet/Linkrocket/tree/linkrocket\nhttps://github.com/hiddify/hiddify-app/tree/v5.9.15\nhttps://github.com/hiddify/hiddify-core/tree/v5.9.15\nhttps://github.com/XTLS/Xray-core/tree/v26.12.22\nhttps://github.com/flutter/flutter/tree/3.38.5\n'+''.join(sha256+'  '+url+n+'\n' for n,(url,sha256) in FILES.items()))
     shutil.copyfile(SRC/'使用说明.txt',res/'使用说明.txt')
     if sys.platform=='darwin':
         for binary in [dylib,*helpers.iterdir(),app]:
@@ -136,7 +140,7 @@ def main():
     out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as d:
         app=build(cache,out,Path(d))
-    target=out/'Linkrocket-0.2.2-macOS-Universal.zip'
+    target=out/'Linkrocket-0.2.3-macOS-Universal.zip'
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for f in sorted(app.rglob('*')):
             if f.is_file():z.write(f,f.relative_to(out))

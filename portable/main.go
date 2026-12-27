@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -46,6 +47,13 @@ func launch() error {
 		return errors.New("无法打开本机控制界面")
 	}
 	a := &App{t: t, c: c}
+	if runtime.GOOS == "darwin" {
+		a.book, err = readPreset(filepath.Join(t.Assets, "routing.json"))
+		if err != nil {
+			ln.Close()
+			return err
+		}
+	}
 	addr := ln.Addr().String()
 	key := id()
 	h := &http.Server{Handler: a.handler(addr, key, ui), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 55 * time.Second, MaxHeaderBytes: 16384}

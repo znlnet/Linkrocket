@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -114,5 +116,37 @@ func (a *App) restoreMacProfiles(path string, key []byte) error {
 		return errors.New("无法保存恢复的配置，请检查磁盘和账户权限")
 	}
 	a.c = next
+	a.menuRevision++
 	return nil
+}
+
+// The old parser uses an owner-only temporary directory. If an abrupt quit
+// interrupted cleanup, remove just its known files on next launch, under
+// the session lock. Never follow symlinks or recursively delete directories.
+func cleanupMacImports(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		suffix, ok := strings.CutPrefix(e.Name(), "import-")
+		if !ok || !e.IsDir() {
+			continue
+		}
+		if _, err := strconv.ParseUint(suffix, 10, 32); err != nil {
+			continue
+		}
+		folder := filepath.Join(dir, e.Name())
+		info, err := os.Lstat(folder)
+		if err != nil || !privatePath(info, true) {
+			continue
+		}
+		for _, name := range []string{"nodes.txt", "outbounds.json"} {
+			path := filepath.Join(folder, name)
+			if f, err := os.Lstat(path); err == nil && privatePath(f, false) {
+				_ = os.Remove(path)
+			}
+		}
+		_ = os.Remove(folder)
+	}
 }

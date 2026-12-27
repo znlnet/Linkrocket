@@ -55,8 +55,8 @@ class _PreferencesState extends State<_Preferences> {
         const SelectableText('HTTP / SOCKS5   127.0.0.1:17890'),
         const SizedBox(height: 6),
         Text(
-          Theme.of(c).platform == TargetPlatform.macOS
-              ? '系统代理保持不变。关闭窗口后代理继续运行，可在菜单栏的纸飞机图标中停止代理或退出。'
+          v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS
+              ? '连接时默认启用当前网络的 HTTP 和 HTTPS 代理，断开时恢复。可在菜单栏取消「自动设置系统代理」。仅支持使用系统代理的应用，不创建 VPN。关闭窗口后仍在运行。'
               : '启动后可打开独立的代理浏览器，或在其他应用中填写上方地址。系统代理保持不变。关闭控制窗口会停止代理。',
           style: face(13, FontWeight.w400, hint(c)),
         ),
@@ -101,6 +101,15 @@ class _PreferencesState extends State<_Preferences> {
               child: Text(s.name, style: face(15, semi, ink(c)), overflow: TextOverflow.ellipsis),
             ),
             Text('${s.count} 个', style: face(13, FontWeight.w500, hint(c))),
+            if (s.remote && v.network != null)
+              IconButton(
+                tooltip: '订阅地址',
+                onPressed: () => showDialog<void>(
+                  context: c,
+                  builder: (_) => _Address(id: s.id, request: v.network!),
+                ),
+                icon: const Icon(Icons.link_rounded),
+              ),
             if (s.remote)
               IconButton(
                 tooltip: '更新订阅',
@@ -146,7 +155,7 @@ class _PreferencesState extends State<_Preferences> {
       Divider(color: line(c), height: 28),
       Text(
         v.proxyWindow != null
-            ? 'Linkrocket ${Theme.of(c).platform == TargetPlatform.macOS ? '0.2.2' : '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
+            ? 'Linkrocket ${v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS ? '0.2.3' : '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
             : v.demo
             ? 'Linkrocket 交互预览 · 网络状态和数据均为模拟，关闭后重置。'
             : 'Linkrocket · 基于 Hiddify 5.9.15 · 许可含附加条款',

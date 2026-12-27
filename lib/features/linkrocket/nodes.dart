@@ -42,14 +42,62 @@ class RocketNode {
       '印度': 'in',
       '中国': 'cn',
       '瑞士': 'ch',
+      '台灣': 'tw',
+      '台北': 'tw',
+      '澳门': 'mo',
+      '澳門': 'mo',
+      '大阪': 'jp',
+      '韓國': 'kr',
+      '首尔': 'kr',
+      '洛杉矶': 'us',
+      '纽约': 'us',
+      '伦敦': 'gb',
+      '越南': 'vn',
+      '印尼': 'id',
+      '马来西亚': 'my',
+      '泰国': 'th',
+      '俄罗斯': 'ru',
+      '菲律宾': 'ph',
+      '土耳其': 'tr',
+      '巴西': 'br',
+      '意大利': 'it',
+      '西班牙': 'es',
+      '瑞典': 'se',
+      '新西兰': 'nz',
     };
     for (final e in names.entries) {
       if (tag.contains(e.key)) return e.value;
     }
+    final english = tag.toLowerCase();
+    for (final e in const {
+      'hong kong': 'hk',
+      'hongkong': 'hk',
+      'taiwan': 'tw',
+      'taipei': 'tw',
+      'tokyo': 'jp',
+      'japan': 'jp',
+      'osaka': 'jp',
+      'singapore': 'sg',
+      'korea': 'kr',
+      'seoul': 'kr',
+      'america': 'us',
+      'united states': 'us',
+      'los angeles': 'us',
+      'san jose': 'us',
+      'london': 'gb',
+      'frankfurt': 'de',
+      'berlin': 'de',
+      'paris': 'fr',
+      'sydney': 'au',
+      'toronto': 'ca',
+      'amsterdam': 'nl',
+    }.entries) {
+      if (english.contains(e.key)) return e.value;
+    }
     return RegExp(
-          r'\b(JP|US|UK|GB|SG|FR|NL|DE|TW|KR|HK|CN|AU|CA)\b',
+          r'(?:^|[^a-z])(JP|US|USA|UK|GB|SG|FR|NL|DE|TW|KR|HK|CN|AU|CA|IN|IT|RU|TH|VN|MO|MY|BR|TR|CH|PH|ID|NZ|SE|ES)(?=[^a-z]|$)',
           caseSensitive: false,
-        ).firstMatch(tag)?.group(1)?.toLowerCase().replaceAll('uk', 'gb') ??
+        ).firstMatch(tag)?.group(1)?.toLowerCase().replaceAll('uk', 'gb').replaceAll('usa', 'us') ??
         '';
   }
 

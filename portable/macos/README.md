@@ -1,17 +1,23 @@
-# Linkrocket 0.2.2 · macOS 通用测试版
+# Linkrocket 0.2.3 · macOS 通用测试版
 
-请先阅读 [安装和使用说明](使用说明.txt)。本次构建为 Apple 芯片和 Intel Mac 提供同一个应用。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.2 增加菜单栏常驻图标，启动和保存配置不再访问登录钥匙串。
+请先阅读 [安装和使用说明](使用说明.txt)。本次构建为 Apple 芯片和 Intel Mac 提供同一个应用。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.3 可以直接从菜单栏切换节点、智能分流和全局代理。
 
 ## 组成
 
 - `Linkrocket.m` 提供 AppKit 主窗口和菜单，用系统 WKWebView 的临时数据存储运行 Flutter Web。入口来自 `lib/portable.dart`。UI、字体和渲染资源均随包提供。主窗口只加载当前控制程序的本机地址。
 - `os_darwin.go` 对接用户目录、单实例文件锁、浏览器启动及窗口生命周期。配置通过 AES-GCM 存储。每次安装使用独立的本地随机密钥，保存在当前用户的私有目录。窗口的生命周期独立于 WebKit 前后台定时器。
 - `Helpers/parser` 从本项目所含 Hiddify 启动器源码编译，通过相对路径加载 `Frameworks/hiddify-core.dylib`，只将 VLESS 链接转换为出站参数。Xray 负责 TCP 转发。运行时监听本机 HTTP 和 SOCKS5 的端口为 17890。
-- 主窗口不要求安装其他浏览器。可选的「打开代理浏览器」只对专用的 Chrome、Edge、Brave、Chromium 用户目录生效。没有修改系统代理，也不加载网络扩展。项目根目录的 `macos/` 仍保留独立的 Flutter 原生工程。
+- 主窗口不要求安装其他浏览器。可选的「打开代理浏览器」只对专用的 Chrome、Edge、Brave、Chromium 用户目录生效。默认使用 SystemConfiguration 配置当前服务的网页代理，不安装 VPN 扩展。已有代理或 PAC 时保留原设置。项目根目录的 `macos/` 仍保留独立的 Flutter 原生工程。
+
+## 分流与日志
+
+「日志与策略」提供 14 套 Johnshall 离线分流方案。默认采用国内外划分加去广告，可叠加 200 条自定义域名、IP 和 CIDR 规则。服务策略组可选固定节点、当前节点或直连。智能模式优先匹配域名，再通过 IPIfNonMatch 匹配 IP，私有 IP 优先直连。全局模式旁路策略。Xray 的路由次序与上游 no-resolve 行为并不完全等同。详见 [规则说明](../../docs/routing.md)。
+
+连接日志按实际出站标签区分直连、指定节点与拦截，默认关闭。地址显示及复制从受保护的控制接口按需读取。请同时阅读 [隐私说明](../../docs/privacy.md)。
 
 ## 菜单栏与升级
 
-点击关闭或按 ⌘W 后窗口隐藏，代理继续运行。右上角纸飞机图标会随本机代理状态改变。菜单通过匿名管道直接控制本机服务，不依赖 WebKit 前台计时器。点「显示主窗口」或程序坞图标可恢复窗口。选择「退出 Linkrocket」或按 ⌘Q 会停止本机服务。
+点击关闭或按 ⌘W 后窗口隐藏，代理继续运行。右上角斜向火箭图标会随本机代理状态改变。菜单通过匿名管道直接控制本机服务，不依赖 WebKit 前台计时器。切换节点的子菜单只使用显示名称和临时选择编号，每 30 项分一组。菜单和主窗口共用同一份选择。切换会重启正在运行的代理，当前连接可能中断。停止状态切换只保存设置。点「显示主窗口」或程序坞图标可恢复窗口。选择「退出 Linkrocket」或按 ⌘Q 会停止本机服务。
 
 新版的私有目录为 `~/Library/Application Support/Linkrocket/Portable/Local/`，权限为 0700。配置文件 `profiles.dat` 和随机密钥 `profile.key` 权限均为 0600。同一用户下能读取两个文件的程序也能解密配置。请保护整个目录，备份时一起保存两者。检测到配置存在但缺少密钥时，不生成替代密钥。
 
@@ -19,7 +25,7 @@
 
 ## 在 Mac 上本地构建
 
-使用 Python 3.11+、Go 1.25 及 Xcode 命令行工具。从源码包内含 `pubspec.yaml` 的目录执行以下命令。脚本会下载三个固定版本的上游归档并核对 SHA-256。Git 中不包含 `portable/ui.html`。请先按上级 README 中的 Linux 构建流程生成此文件并放在对应路径。
+使用 Python 3.11+、Go 1.25 及 Xcode 命令行工具。从源码包内含 `pubspec.yaml` 的目录执行以下命令。脚本下载三个上游核心归档及 rules.lock.json 对应的离线分流源文件并核对 SHA-256。Git 中不包含 `portable/ui.html`。请先按上级 README 中的 Linux 构建流程生成此文件并放在对应路径。
 
 ```sh
 python3 portable/macos/package.py
@@ -47,10 +53,10 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.2-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.3-macOS-Universal.zip
 ```
 
-本次 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均已通过双架构、可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要检查。Go 对两种 Darwin 目标的 vet 检查、测试程序交叉编译已通过。共享逻辑在 Linux 上通过 11 项测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
+本次 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均已通过双架构、可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要检查。Go 对两种 Darwin 目标的 vet 检查、测试程序交叉编译已通过。共享逻辑在 Linux 上通过 23 项测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
 
 **签名限制**　本次使用 ad hoc 临时签名，未使用 Apple Developer ID，也未公证。rcodesign verify 对临时签名报告缺少 CMS 内容。随包脚本只检查摘要、程序结构和资源，不能确认 Apple 系统信任。Mac 上可使用下面的系统命令分别检查签名和启动策略。若系统阻止打开，请保留提示，不要关闭系统防护。
 
@@ -63,20 +69,20 @@ spctl --assess --type execute --verbose=4 /Applications/Linkrocket.app
 
 1. 确认启动、窗口缩放、深浅主题、键盘粘贴及二维码图片导入。新装及升级后确认启动不触发钥匙串提示。验证可手动恢复，取消后仍能重新导入订阅。
 2. 用自有测试节点验证实际出口、智能分流和断开后的恢复。将主窗口最小化，再恢复检查状态。
-3. 打开代理后关闭主窗口，确认菜单栏仍可操作、本地代理持续运行。点程序坞图标恢复窗口，再按 ⌘Q，确认进程退出、本地端口释放。
+3. 打开代理后关闭主窗口，确认菜单栏仍可操作、本地代理持续运行。从菜单切换两次节点和代理模式，点程序坞图标恢复窗口并核对选中项，再按 ⌘Q，确认进程退出、本地端口释放。
 
 ```sh
 lsof -nP -iTCP:17890 -sTCP:LISTEN
 ```
 
-真机启动、Apple 系统验签、钥匙串授权和真实代理出口尚未验证。公开分发前请阅读项目根目录的许可说明。
+真机启动、Apple 系统验签、系统代理授权与恢复、钥匙串授权和真实代理出口尚未验证。公开分发前请阅读项目根目录的许可说明。
 
 ## 按芯片拆包
 
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.2-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.3-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。
