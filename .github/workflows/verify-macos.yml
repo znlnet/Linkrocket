@@ -1,0 +1,67 @@
+name: Check published Linkrocket on macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [linkrocket]
+    paths: [.github/workflows/verify-macos.yml]
+  workflow_run:
+    workflows: [Release Linkrocket for macOS]
+    types: [completed]
+    branches: [linkrocket]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'znlnet/Linkrocket' &&
+      github.ref == 'refs/heads/linkrocket' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Check published archives against GitHub digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat portable/macos/VERSION)
+          tag="linkrocket-v$version"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/release.json"
+          for arch in arm64 x86_64; do
+            name="Linkrocket-$version-macOS-$arch.zip"
+            hash=$(jq -er --arg name "$name" '.assets[] | select(.name==$name) | .digest | select(startswith("sha256:"))' "$RUNNER_TEMP/release.json")
+            curl -fsSL --retry 3 -o "$name" "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$name"
+            echo "${hash#sha256:}  $name" | shasum -a 256 -c -
+            ditto -x -k "$name" "$RUNNER_TEMP/$arch"
+          done
+      - name: Check signatures separately from Gatekeeper policy
+        run: |
+          set -euo pipefail
+          for arch in arm64 x86_64; do
+            app="$RUNNER_TEMP/$arch/Linkrocket.app"
+            codesign -dv --verbose=2 "$app"
+            codesign --verify --strict --deep --verbose=4 "$app"
+            test "$(lipo -archs "$app/Contents/MacOS/Linkrocket")" = "$arch"
+            spctl --assess --type execute --verbose=4 "$app" || echo "::warning::Gatekeeper did not accept this development package ($arch)."
+          done
+      - name: Exercise the published parser and proxy on loopback
+        working-directory: portable
+        run: |
+          set -euo pipefail
+          contents="$RUNNER_TEMP/$(uname -m)/Linkrocket.app/Contents"
+          export LINKROCKET_PARSER="$contents/Helpers/parser"
+          export LINKROCKET_ENGINE="$contents/Helpers/xray"
+          export LINKROCKET_ASSETS="$contents/Resources"
+          export LINKROCKET_PRESET="$LINKROCKET_ASSETS/routing.json"
+          # These tests use synthetic profiles and local HTTP/TLS fixtures only.
+          touch ui.html
+          go test -v -count=1 -timeout=120s -run '^Test(LoopbackVLESS|HTTPSViaNode|EmojiLabels|ProbeTLS|WebSocketEdgeSNI)$' .
