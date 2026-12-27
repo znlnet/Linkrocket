@@ -41,7 +41,7 @@ def verify_image(name, payload, info, manifest, architecture):
             for f in ('AppKit','WebKit','Security','SystemConfiguration'):
                 check(any(p.endswith('/'+f) for p in libraries),name+' missing '+f)
         if name=='Helpers/controller':
-            for symbol in [b'--proxy-server=socks5://',b'--disable-quic',b'https://www.apple.com/library/test/success.html',b'https://api.github.com/repos/znlnet/Linkrocket/releases/latest']:
+            for symbol in [b'--proxy-server=socks5://',b'--disable-quic',b'https://www.apple.com/library/test/success.html',b'checkUpdate']:
                 check(symbol in bytes(code),'missing browser or probe control')
         if name=='Frameworks/hiddify-core.dylib':
             check(b'_parseCli\x00' in bytes(code),name+' CLI export')

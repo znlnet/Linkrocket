@@ -1,25 +1,25 @@
-# Linkrocket 0.2.7 · macOS 测试版
+# Linkrocket 0.2.8 · macOS 测试版
 
-请先阅读 [安装和使用说明](使用说明.txt)。本次先构建通用应用，再按 Apple 芯片和 Intel 分包。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.4 可以直接从菜单栏切换节点、智能分流和全局代理。
+最低系统版本为 macOS 14，应用 ID 为 `dev.linkrocket.portable`。请先阅读 [安装和使用说明](使用说明.txt)。
 
-## 发布与更新
+## 更新并重启
 
-[Release Linkrocket for macOS](../../.github/workflows/release-macos.yml) 只在 znlnet/Linkrocket 的 linkrocket 分支执行。一次提交中更新 [VERSION](VERSION) 和[发布说明](RELEASE_NOTES.md) 并推送。修改任一文件都会触发流程，正式发布时须递增三段数字版本。也可从 [Actions](https://github.com/znlnet/Linkrocket/actions/workflows/release-macos.yml) 手动运行。公开 Fork 首次运行前可能需要仓库管理员启用 Actions。
+使用 0.2.7 或更早版本时，先断开并退出，从[最新发布页](https://github.com/znlnet/Linkrocket/releases/latest)下载与芯片匹配的 0.2.8 或更高版本。旧解压器不支持框架中的符号链接，所以首次需要手动解压并替换一次。请将应用安装到当前用户可写的应用程序目录。
 
-Linux 生成离线 Flutter 界面并运行界面测试。打包任务运行更新测试，构建、临时签名并核对每个架构的程序。推送时默认使用 Linux 的 Zig 和 rcodesign 交叉构建，逐项校验签名代码页、资源摘要、架构、权限和 ZIP 完整性。手动运行时可将 builder 切换为 macos-15，以 Xcode 和 codesign 原生构建并校验解压后的应用。最后的发布任务读取发布说明、两个 ZIP 和 SHA256SUMS.txt，复核摘要和分支头，再以当前提交创建 linkrocket-v 加版本号的正式标签。已有标签不会被替换。无需个人令牌或 Apple 私钥。调试构建工作流独立保留。
+1. 在设置、应用菜单或火箭菜单选择「检查更新」。应用按需启动 [Sparkle 2](https://sparkle-project.org/)，检查对应芯片的更新列表。启动应用时不检查版本。
+2. 只有在签名、应用标识和版本检查通过，并且下载地址与仓库、版本及 CPU 匹配时，才会提示「更新并重启」。取消不会下载安装包。下载后使用内置的 Ed25519 公钥在解压前校验签名。
+3. 若代理正切换或未能恢复系统设置，取消安装。否则自动退出并由 Sparkle 安装和重启。节点、订阅与策略独立存储，重启后保持断开。系统可能要求网络设置或应用目录的授权。
+4. 测试版使用项目自行签发的代码签名证书，未经 Apple 公证。签名连续性无法保证每台 Mac 都放行。应用不会关闭系统安全防护或要求用户信任自签根证书。
 
-### 更新并重启
+## 维护者发布流程
 
-从 0.2.6 或更早版本升级仍需最后一次手动解压并替换。使用 0.2.7 时，在设置、应用菜单或火箭菜单选择「检查更新」，有新版时点击「更新并重启」。取消不会下载，启动应用不会主动检查。
+[发布工作流](../../.github/workflows/release-macos.yml) 仅在 znlnet/Linkrocket 的 linkrocket 分支执行。首次发布前由仓库管理员在可信 Mac 上执行 `openssl rand -hex 32 | pbcopy`，把剪贴板内容安全备份到密码管理器，保存到 [Actions 的仓库密钥](https://github.com/znlnet/Linkrocket/settings/secrets/actions) `LINKROCKET_RELEASE_SEED`，然后清空剪贴板。每个项目使用独立、随机的密钥。请勿提交、发送或定期更换该值。仅维护者需要这一步。
 
-1. 只接受本仓库 GitHub Actions 发布的更高正式版本，匹配 CPU、下载地址、大小和 SHA-256。解压仅允许指定应用结构中的普通文件。保留隔离标记，并用系统工具检查包标识、版本、二进制架构及签名完整性。
-2. 在应用旁建立私有暂存目录，要求当前用户拥有应用且可以写入。拒绝只读位置、系统转移的路径和不支持原子交换的文件系统。不会申请安装特权。恢复系统代理仍由 macOS 决定是否授权。恢复失败时取消安装。
-3. 主窗口退出，控制器关闭代理和本机服务，等待 AppKit 退出，通过 RENAME_SWAP 原子交换两个应用目录，再让 Launch Services 打开原路径。应用数据独立保存，重启后保持断开。
-4. 新版控制器加载配置并收到原生窗口的状态消息后，旧版控制器清理备份。若启动失败且能重新取得单实例锁，尝试换回并打开旧版。如果实例仍占锁或回滚无法完成，保留备份并尝试在访达中显示。系统可能拦截未经 Apple 公证的测试包。
-
-发布前在 Intel Mac 上对两个架构验签。更新器解压当次 Intel 包并验证完整性，另用现场编译的临时应用测试原子替换和系统重新打开。该测试不代表 Gatekeeper 会放行下载的测试包。
-
-[发布后检查](../../.github/workflows/verify-macos.yml) 在 GitHub 的 Mac 运行器下载两个架构的压缩包，核对 GitHub 的 SHA-256、解压后的签名和架构，再单独记录 Gatekeeper 评估。使用发布包中与运行器架构匹配的解析器和转发器进行本地回环测试。运行器可能排队，结果请查看 Actions。临时签名无法证明开发者身份。
+- 推送递增的 [VERSION](VERSION) 和[发布说明](RELEASE_NOTES.md)，或从 [Actions](https://github.com/znlnet/Linkrocket/actions/workflows/release-macos.yml) 手动执行。已有标签不会被覆盖。未配置密钥时会试打包、丢弃试签输出并停止发布。设置后可重新运行失败的任务，若中间产物已过期则重新运行整个工作流。
+- Linux 生成离线 Flutter 界面、运行测试并交叉构建两套基础包。手动执行可选择 macos-15 原生构建基础包。基础包仅用于构建，未包含 Sparkle。正式发布仅使用 Mac 运行器完成的最终安装包。
+- Mac 运行器检查固定版本 Sparkle 的 SHA-256，使用临时密钥和仅监听本机的服务器做两次连续升级测试。正式签名步骤从同一个保密种子按不同用途派生代码签名密钥和 Ed25519 更新签名密钥。签名身份放在临时钥匙串，用完删除。对比上次发布的 `linkrocket-trust.json`，密钥变化时停止。此文件仅含证书指纹和更新公钥。种子遗失需另行迁移，不能静默更换。
+- 对每个架构编译窗口、嵌入 Sparkle、签名并重新解压校验。分别生成两个签名的 `appcast-*.xml` 和 ZIP。发布任务复核 SHA-256 和分支头，再以当前提交创建正式版本。请勿将无关发布标记为 latest，客户端通过 latest 获取更新列表。
+- [发布后检查](../../.github/workflows/verify-macos.yml) 下载并核对 GitHub 摘要、框架签名、证书指纹、更新公钥和 CPU，单独记录 Gatekeeper 评估。用匹配运行器的解析器和转发器进行本地回环测试。隔离测试无法代替用户 Mac 上的首次安装和系统授权验证。
 
 ## 0.2.6 连接诊断
 
@@ -64,7 +64,7 @@ codesign --verify --strict --deep --verbose=2 build/linkrocket-mac/Linkrocket.ap
 lipo -archs build/linkrocket-mac/Linkrocket.app/Contents/MacOS/Linkrocket
 ```
 
-脚本在 Mac 上使用本机 Xcode 头文件和 clang，并通过系统 codesign 临时签名。输出目录为 `build/linkrocket-mac/`。再次构建可用 `--out` 指定新的空目录。尚未在真实 Mac 上运行该分支。重新构建的签名和 ZIP 摘要会变化。
+脚本在 Mac 上使用本机 Xcode 头文件和 clang，并通过系统 codesign 临时签名。输出目录为 `build/linkrocket-mac/`。再次构建可用 `--out` 指定新的空目录。该命令只构建未接入签名更新的基础包。重新构建的签名和 ZIP 摘要会变化。
 
 如需在本机制作磁盘映像，可以在成功构建和验签后执行以下命令。它只包含应用、使用说明和「应用程序」快捷方式。
 
@@ -84,12 +84,12 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.7-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.8-macOS-Universal.zip
 ```
 
 本次 Apple 芯片 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均检查了可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要。共享逻辑在 Linux 上执行测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
 
-**签名限制**　本次使用 ad hoc 临时签名，未使用 Apple Developer ID，也未公证。rcodesign verify 对临时签名报告缺少 CMS 内容。随包脚本只检查摘要、程序结构和资源，不能确认 Apple 系统信任。Mac 上可使用下面的系统命令分别检查签名和启动策略。若系统阻止打开，请保留提示，不要关闭系统防护。
+**基础包签名限制**　本地基础包使用 ad hoc 临时签名，未使用 Apple Developer ID，也未公证。rcodesign verify 对临时签名报告缺少 CMS 内容。随包脚本只检查摘要、程序结构和资源，不能确认 Apple 系统信任。Mac 上可使用下面的系统命令分别检查签名和启动策略。若系统阻止打开，请保留提示，不要关闭系统防护。
 
 ```sh
 codesign --verify --strict --deep --verbose=2 /Applications/Linkrocket.app
@@ -113,7 +113,7 @@ lsof -nP -iTCP:17890 -sTCP:LISTEN
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.7-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.8-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

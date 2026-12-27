@@ -20,8 +20,7 @@ type Action struct {
 }
 type App struct {
 	macVersion   string
-	updates      chan bool
-	updating     atomic.Bool
+	updates      chan struct{}
 	systemProxy  string
 	hold         bool
 	standby      *Engine
@@ -95,11 +94,12 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		if a.updates == nil {
 			return errors.New("此版本暂不支持检查更新")
 		}
-		if !a.updating.CompareAndSwap(false, true) {
-			return errors.New("正在检查或下载更新，请稍候。")
+		select {
+		case a.updates <- struct{}{}:
+			return nil
+		default:
+			return errors.New("正在检查更新，请稍候。")
 		}
-		a.updates <- a.run != nil
-		return nil
 	}
 	if r.Op == "stop" {
 		// Only an explicit disconnect may enter direct standby. A failure,

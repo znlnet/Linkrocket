@@ -101,14 +101,11 @@ jobs:
           go test -race -run '^Test(Update|WebSocketSettingsScope)' -count=1 .
           cc -std=c11 -Wall -Werror macos/tests/window.c -o "$RUNNER_TEMP/test-window"
           "$RUNNER_TEMP/test-window"
-      - name: Build, ad hoc sign and verify both architectures
+      - name: Prepare and verify staging archives for both architectures
         run: |
           set -euo pipefail
           python3 portable/macos/package.py
           python3 portable/macos/split.py "build/linkrocket-mac/Linkrocket-$VERSION-macOS-Universal.zip" --out dist
-          cp portable/macos/RELEASE_NOTES.md dist/
-          cd dist
-          shasum -a 256 Linkrocket-*.zip > SHA256SUMS.txt
       # On Linux split.py already verifies each architecture, signature, resource and CRC.
       - name: Verify extracted archives with native tools
         if: runner.os == 'macOS'
@@ -127,40 +124,68 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: unfinalized-base
           path: dist/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 1
 
   installation:
     needs: [web, package]
     runs-on: macos-15-intel
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-python@v6
         with:
-          go-version: '1.25.x'
-          cache: false
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: macos
-          path: dist
-      - name: Verify update staging, replacement, rollback and native relaunch
-        working-directory: portable
-        env:
-          VERSION: ${{ needs.web.outputs.version }}
+          name: unfinalized-base
+          path: base
+      - name: Check signed Sparkle upgrades with disposable keys
         run: |
           set -euo pipefail
-          touch ui.html
-          export LINKROCKET_TEST_UPDATE_ZIP="$GITHUB_WORKSPACE/dist/Linkrocket-$VERSION-macOS-x86_64.zip"
-          go test -count=1 -v -timeout=240s -run '^TestUpdate' .
-          for arch in arm64 x86_64; do
-            ditto -x -k "../dist/Linkrocket-$VERSION-macOS-$arch.zip" "$RUNNER_TEMP/$arch"
-            codesign --verify --deep --strict "$RUNNER_TEMP/$arch/Linkrocket.app"
-          done
+          python3 -m pip install --only-binary=:all: cryptography==48.0.1
+          python3 portable/macos/tests/test_signing.py
+          bash portable/macos/fetch-sparkle.sh "$RUNNER_TEMP/sparkle"
+          python3 portable/macos/tests/upgrade.py "$RUNNER_TEMP/sparkle"
+      - name: Read public identity of previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir previous
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name > previous/tag
+          if [[ "$(cat previous/tag)" != linkrocket-v0.2.7 ]]; then
+            gh release download "$(cat previous/tag)" --repo "$GITHUB_REPOSITORY" \
+              --pattern linkrocket-trust.json --dir previous
+          fi
+      - name: Sign and verify both final apps and feeds
+        env:
+          LINKROCKET_RELEASE_SEED: ${{ secrets.LINKROCKET_RELEASE_SEED }}
+        run: |
+          set -euo pipefail
+          args=(--sdk "$RUNNER_TEMP/sparkle" --previous previous --base base --out dist)
+          if [[ -z "$LINKROCKET_RELEASE_SEED" ]]; then
+            python3 portable/macos/release.py "${args[@]}" --trial
+            echo "::error::Trial complete. Set the LINKROCKET_RELEASE_SEED Actions secret, then re-run failed jobs to publish."
+            exit 1
+          fi
+          python3 portable/macos/release.py "${args[@]}"
+      - name: Prepare public artifacts
+        run: |
+          set -euo pipefail
+          cp portable/macos/RELEASE_NOTES.md dist/
+          cd dist
+          shasum -a 256 Linkrocket-*.zip appcast-*.xml linkrocket-trust.json > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
 
   publish:
     needs: [web, package, installation]
@@ -183,11 +208,12 @@ jobs:
           tag="linkrocket-v$VERSION"
           arm="Linkrocket-$VERSION-macOS-arm64.zip"
           intel="Linkrocket-$VERSION-macOS-x86_64.zip"
-          sha256sum "$arm" "$intel" | diff - SHA256SUMS.txt
+          assets=("$arm" "$intel" appcast-arm64.xml appcast-x86_64.xml linkrocket-trust.json)
+          sha256sum "${assets[@]}" | diff - SHA256SUMS.txt
           # Never attach new binaries to an existing tag or superseded commit.
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/linkrocket" --jq .sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq 'length')" = 0
-          gh release create "$tag" "$arm" "$intel" SHA256SUMS.txt \
+          gh release create "$tag" "${assets[@]}" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Linkrocket $VERSION · macOS" \
             --notes-file RELEASE_NOTES.md

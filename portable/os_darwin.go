@@ -8,9 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
-	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 var profileKey [32]byte
@@ -43,11 +40,12 @@ func platform() (Tools, error) {
 		return t, errors.New("无法安全打开本机密钥，请检查 Local 目录权限和配置备份")
 	}
 	cleanupMacImports(dir)
-	done := make(chan func(), 1)
+	done := make(chan struct{})
 	windowClosed = done
 	startMenu = func(ctx context.Context, a *App) {
 		go func() {
-			done <- a.serveMacMenu(ctx, os.Stdin, os.Stdout, legacy)
+			defer close(done)
+			a.serveMacMenu(ctx, os.Stdin, os.Stdout, legacy)
 		}()
 	}
 	helpers := filepath.Dir(exe)
@@ -83,10 +81,4 @@ func openProxyBrowser(dir string) error {
 		}
 	}
 	return errors.New("未找到 Chrome 或 Edge，可在其他应用中设置 127.0.0.1:17890")
-}
-
-func markUpdate(path string) error {
-	// Keep normal Gatekeeper assessment on both the ZIP and staged code.
-	value := fmt.Sprintf("0081;%x;Linkrocket;", time.Now().Unix())
-	return unix.Setxattr(path, "com.apple.quarantine", []byte(value), 0)
 }

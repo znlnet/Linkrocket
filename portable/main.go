@@ -21,7 +21,7 @@ var ui []byte
 var macVersion string
 
 // The macOS window owns a private pipe. Other platforms use browser heartbeats.
-var windowClosed <-chan func()
+var windowClosed <-chan struct{}
 var startMenu func(context.Context, *App)
 
 func main() {
@@ -30,13 +30,6 @@ func main() {
 	}
 }
 func launch() error {
-	// The optional macOS handoff runs last, after the server and proxies stop.
-	var handoff func()
-	defer func() {
-		if handoff != nil {
-			handoff()
-		}
-	}()
 	t, err := platform()
 	if err != nil {
 		return err
@@ -60,7 +53,7 @@ func launch() error {
 	a := &App{t: t, c: c}
 	if runtime.GOOS == "darwin" {
 		a.macVersion = strings.TrimSpace(macVersion)
-		a.updates = make(chan bool, 1)
+		a.updates = make(chan struct{}, 1)
 		a.book, err = readPreset(filepath.Join(t.Assets, "routing.json"))
 		if err != nil {
 			ln.Close()
@@ -89,7 +82,7 @@ func launch() error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case handoff = <-windowClosed:
+		case <-windowClosed:
 			return nil
 		case now := <-tick.C:
 			if windowClosed != nil {

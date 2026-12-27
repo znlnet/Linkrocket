@@ -275,41 +275,49 @@ static void sendCommand(const void *bytes, size_t length) {
     updateStatus();
 }
 
-// Updates have a separate acknowledgement so downloading never locks the proxy controls.
-static BOOL updateCommand(char command) {
-    if (quitting || !endpoint) return NO;
-    ssize_t sent;
-    do {sent=write(controlFD,&command,1);} while (sent<0 && errno==EINTR);
-    if (sent!=1) fail(@"无法与本机服务通信，请重新打开 Linkrocket。");
-    return sent==1;
-}
-static void updateLine(void) {
-    char code=line[1];
-    if (!code) return;
-    updating=(code=='C' || code=='D' || code=='F' || code=='B' || code=='P');
-    NSString *label=code=='B' ? @"正在验证应用…" : code=='P' ? @"正在更新并重启…" : code=='D' ? @"正在下载并校验…" : updating ? @"正在检查更新…" : @"检查更新…";
-    [window setTitle:updating ? label : @"Linkrocket"];
-    [updateItem setTitle:label];
-    [appUpdateItem setTitle:label];
+#ifdef LINKROCKET_SPARKLE
+#import <Sparkle/Sparkle.h>
+static void updateLabel(NSString *label) {
+    updating=(label!=nil);
+    [window setTitle:label ?: @"Linkrocket"];
+    [updateItem setTitle:label ?: @"检查更新…"];
+    [appUpdateItem setTitle:label ?: @"检查更新…"];
     updateStatus();
-    NSString *detail=[NSString stringWithUTF8String:line+2];
-    if (code=='F') {
-        BOOL accept=agree(@"发现新版本",detail,@"更新并重启");
-        updateCommand(accept ? 'V' : 'X');
-    } else if (code=='P') {
-        // Only the previously confirmed, verified package can reach this
-        // handoff. Do not detach the controller if proxy restoration failed.
-        if (pending || changing) {pending=NO;testing=NO;updateCommand('X');return;}
-        if (lastProxy()) setSystemProxy(NO);
-        if (lastProxy()) {updateCommand('X');return;}
-        if (!updateCommand('K')) return;
-        quitting=YES;
-        // This controller must survive AppKit termination. It closes its
-        // listeners, waits for us to exit, then swaps and reopens the app.
-        controller=-1;
-        [app terminate:nil];
-    } else if (code=='E') messageBox(@"更新未完成",detail);
-    else if (code=='I') messageBox(@"检查更新",detail);
+}
+static void updateAlert(NSString *title,NSString *text) {messageBox(title,text);}
+static BOOL validUpdateItem(SUAppcastItem *item) {
+#if defined(__arm64__)
+    NSString *arch=@"arm64";
+#else
+    NSString *arch=@"x86_64";
+#endif
+    NSString *v=item.displayVersionString;
+    if (v.length==0 || v.length>10 || [[v componentsSeparatedByString:@"."] count]!=3 ||
+        [v rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"0123456789."] invertedSet]].location!=NSNotFound) return NO;
+    NSString *url=[NSString stringWithFormat:@"https://github.com/znlnet/Linkrocket/releases/download/linkrocket-v%@/Linkrocket-%@-macOS-%@.zip",v,v,arch];
+    return [item.fileURL.absoluteString isEqualToString:url] && item.contentLength>0 && item.contentLength<=(180ULL<<20);
+}
+static BOOL confirmUpdate(NSString *v,uint64_t size) {
+    NSString *text=[NSString stringWithFormat:@"Linkrocket %@（%.1f MB）\n确认后会下载并验证签名，断开代理，自动安装并重新打开。节点和策略会保留。测试版未经 Apple 公证，系统可能要求确认。",v,size/1000000.0];
+    return agree(@"发现新版本",text,@"更新并重启");
+}
+static BOOL prepareRestart(void) {
+    if (pending || changing || quitting) return NO;
+    if (lastProxy()) setSystemProxy(NO);
+    return !lastProxy() && !quitting;
+}
+#include "Update.h"
+#endif
+
+static void checkUpdates(void) {
+    if (updating || quitting || menuFlags<0) return;
+#ifdef LINKROCKET_SPARKLE
+    static LRUpdater *driver;
+    if (!driver) driver=[LRUpdater new];
+    [driver check];
+#else
+    messageBox(@"检查更新",@"此本地构建未启用签名更新，请使用 Linkrocket 的发布版。");
+#endif
 }
 
 // Stage the whole list before replacement, including when pipe reads split
@@ -360,7 +368,7 @@ static void handleLine(void) {
         [view loadRequest:[NSURLRequest requestWithURL:endpoint]];
         return;
     }
-    if (line[0]=='^') {updateLine();return;}
+    if (strcmp(line,"^U")==0) {checkUpdates();return;}
     if (line[0] && strchr("#:>.",line[0])) {nodeLine();return;}
     if (!line[0] || !strchr("@=+-",line[0])) return;
     char *end=NULL;
@@ -468,7 +476,7 @@ static void handleLine(void) {
     updateStatus();
 }
 - (void)checkUpdate:(id)sender {
-    if (!updating && menuFlags>=0) updateCommand('U');
+    checkUpdates();
 }
 - (void)openBrowser:(id)sender {sendCommand("B",1);}
 - (void)chooseMode:(NSMenuItem*)sender {
