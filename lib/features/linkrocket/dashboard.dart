@@ -11,6 +11,8 @@ import 'package:hiddify/features/linkrocket/nodes.dart';
 
 part 'forms.dart';
 part 'network_panel.dart';
+part 'preset_picker.dart';
+part 'rule_summary.dart';
 part 'visuals.dart';
 
 const violet = Color(0xff6042fa);
@@ -117,6 +119,7 @@ class RocketView extends StatefulWidget {
     this.advanced,
     this.proxyWindow,
     this.network,
+    this.routing,
     this.systemProxy = '',
     this.clientVersion,
     this.checkUpdate,
@@ -145,6 +148,7 @@ class RocketView extends StatefulWidget {
   final VoidCallback? advanced;
   final VoidCallback? proxyWindow;
   final NetworkCall? network;
+  final RoutingSummary? routing;
   final String systemProxy;
   final String? clientVersion;
   final VoidCallback? checkUpdate;
@@ -307,10 +311,15 @@ class _RocketViewState extends State<RocketView> {
     );
   }
 
-  void showNetwork() {
+  void showNetwork({bool openPolicy = false}) {
     showDialog<void>(
       context: context,
-      builder: (_) => NetworkPanel(request: widget.network!, nodes: widget.nodes, mobile: widget.mobileCamera),
+      builder: (_) => NetworkPanel(
+        request: widget.network!,
+        nodes: widget.nodes,
+        mobile: widget.mobileCamera,
+        openPolicy: openPolicy,
+      ),
     );
   }
 
@@ -570,7 +579,12 @@ class _RocketViewState extends State<RocketView> {
         final dense = h < 640;
         final margin = wide ? 36.0 : 20.0;
         final size = math.min(box.maxWidth * .60, (h * .356).clamp(152.0, 295.0));
-        final gap = dense ? 12.0 : 18.0;
+        final showRule = widget.routing != null && widget.network != null;
+        final gap = showRule && h < 510
+            ? 8.0
+            : dense
+            ? 12.0
+            : 18.0;
         return SingleChildScrollView(
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: h),
@@ -715,7 +729,16 @@ class _RocketViewState extends State<RocketView> {
                           ],
                         ),
                       ),
-                      Divider(color: line(c), height: gap * 2.3),
+                      if (showRule) ...[
+                        SizedBox(height: dense ? 6 : 10),
+                        _RuleSummary(
+                          selection: widget.routing!,
+                          smart: widget.smart,
+                          paused: widget.systemProxy == 'paused',
+                          onTap: () => showNetwork(openPolicy: true),
+                        ),
+                      ],
+                      if (showRule) SizedBox(height: gap) else Divider(color: line(c), height: gap * 2.3),
                       IntrinsicHeight(
                         child: Row(
                           children: [

@@ -59,6 +59,14 @@ func (a *App) status() object {
 		mode = "held"
 	}
 	s := object{"systemProxy": mode, "profiles": items, "smart": a.c.Smart, "theme": a.c.Theme, "source": a.c.Source, "tag": a.c.Tag, "port": proxyAddr, "running": a.run != nil}
+	// Keep the regular dashboard poll independent of the detailed activity
+	// and policy RPC. Never include custom hosts, bindings or access logs.
+	s["routingPreset"], s["routingTitle"] = "region", "区域分流"
+	s["customCount"] = len(a.c.Policy.Rules)
+	if a.book != nil {
+		id := a.c.Policy.profile()
+		s["routingPreset"], s["routingTitle"] = id, a.book.Profiles[id].Title
+	}
 	if a.updates != nil {
 		s["macVersion"] = a.macVersion
 	}

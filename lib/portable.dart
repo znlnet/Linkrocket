@@ -38,6 +38,7 @@ class _PortableState extends State<Portable> {
   ThemeMode theme = ThemeMode.system;
   String systemProxy = '';
   String? clientVersion;
+  RoutingSummary? routing;
   bool smart = true;
   bool busy = false;
   bool polling = false;
@@ -104,6 +105,11 @@ class _PortableState extends State<Portable> {
     clientVersion = s['macVersion'] as String?;
     systemProxy = s['systemProxy'] as String? ?? '';
     smart = s['smart'] as bool;
+    routing = (
+      preset: s['routingPreset'] as String,
+      title: s['routingTitle'] as String,
+      customCount: s['customCount'] as int,
+    );
     theme = ThemeMode.values.byName(s['theme'] as String);
     phase = s['running'] == true ? Phase.connected : Phase.idle;
     final next = s['since'] == null ? null : DateTime.fromMillisecondsSinceEpoch(s['since'] as int);
@@ -135,6 +141,7 @@ class _PortableState extends State<Portable> {
     if (response.statusCode != 200) throw const FormatException();
     final state = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     if (state['error'] != null) throw FormatException(state['error'] as String);
+    if (request['op'] == 'policy' && mounted) unawaited(call('state'));
     return state;
   }
 
@@ -245,6 +252,7 @@ class _PortableState extends State<Portable> {
         refresh: (id) => call('refresh', {'id': id}),
         remove: (id) => call('remove', {'id': id}),
         network: network,
+        routing: routing,
         systemProxy: systemProxy,
         clientVersion: clientVersion,
         resizeWindow: clientVersion == null ? null : _resizeMac,

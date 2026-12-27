@@ -348,7 +348,16 @@ class _HomePageState extends ConsumerState<HomePage> {
         : current.where((n) => n.tag == desired?.tag).firstOrNull ?? (current.length == 1 ? current.firstOrNull : null);
     final display =
         node ?? (active == null ? null : RocketNode(active.id, '${active.name} · 自动选择', '', '', isFallback: true));
+    final routing = ref.watch(mobileRouting);
+    final preset = routing?.policy['preset'] as String?;
     return RocketView(
+      routing: routing == null || preset == null
+          ? null
+          : (
+              preset: preset,
+              title: (routing.choices[preset] as Map)['title'] as String,
+              customCount: (routing.policy['rules'] as List).length,
+            ),
       phase: phase,
       nodes: nodes,
       sources: sources,

@@ -2,7 +2,9 @@
 
 2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
-## macOS 便携版 0.2.8
+## macOS 便携版 0.2.9
+
+首页模式开关下方显示当前分流方案、规则说明和自定义条数。点卡片可比较 14 套方案，筛选未命中规则时的出口或去广告方案。选中后点「保存策略」应用。在「自定义」页可维护个人规则和服务策略组。详见[分流与日志](docs/routing.md)。
 
 [查看最新已发布版本](https://github.com/znlnet/Linkrocket/releases/latest) · [安装和签名更新](portable/macos/README.md)
 

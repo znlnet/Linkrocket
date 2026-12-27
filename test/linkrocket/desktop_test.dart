@@ -91,18 +91,115 @@ void main() {
       await tap(find.text('清空'));
       expect(cleared, isTrue);
       await tap(find.text('分流策略'));
-      await tap(find.byKey(const ValueKey('presets')));
-      await tap(find.text('懒人配置 · 策略组').last);
-      await tap(find.text('服务策略组'));
+      expect(find.text('已保存'), findsOneWidget);
+      await tap(find.byKey(const ValueKey('preset-lazy_group')));
+      await tap(find.text('配置服务策略组'));
       expect(find.text('AI'), findsOneWidget);
       expect(find.text(size.width < 790 ? '分组可选择当前节点或直连' : '可指定节点，失效或移除后使用当前节点'), findsOneWidget);
       await tap(find.text('服务策略组'));
       await t.enterText(find.byType(TextField), 'example.invalid');
-      await tap(find.byTooltip('添加规则'));
+      if (size.width < 790) {
+        await tap(find.text('分流策略'));
+        await tap(find.text('保存策略'));
+        expect(find.textContaining('有尚未添加的自定义规则'), findsOneWidget);
+        expect(policy['rules'], isNull);
+      } else {
+        await tap(find.byTooltip('添加规则'));
+      }
       await tap(find.text('保存策略'));
       expect(policy['preset'], 'lazy_group');
       expect((policy['rules'] as List).length, 1);
       await t.pumpWidget(const SizedBox.shrink());
+    });
+  }
+  for (final size in [const Size(360, 720), const Size(420, 530), const Size(1080, 820)]) {
+    testWidgets('quick switch, filter, undo, retry and save $size', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = size;
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      const white = 'sr_top500_whitelist_ad';
+      const black = 'sr_top500_banlist_ad';
+      var writes = 0;
+      var policy = <String, dynamic>{
+        'preset': white,
+        'rules': [
+          {'match': 'keep.invalid', 'direct': true},
+        ],
+        'groups': {'AI': 'direct'},
+      };
+      Future<Map<String, dynamic>> request(Map<String, dynamic> r) async {
+        if (r['op'] == 'policy') {
+          if (++writes == 1) throw const FormatException('未能保存策略');
+          policy = r['policy'] as Map<String, dynamic>;
+        }
+        return {
+          'visits': <Map<String, dynamic>>[],
+          'smart': true,
+          'running': true,
+          'policy': policy,
+          'preset': {
+            'choices': {
+              'sr_cnip': {'title': '国内外划分', 'count': 391, 'final': 'proxy'},
+              white: {'title': '白名单 + 去广告', 'count': 61648, 'final': 'proxy'},
+              black: {'title': '黑名单 + 去广告', 'count': 91160, 'final': 'direct'},
+            },
+          },
+        };
+      }
+
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      Finder card(String id) => find.byKey(ValueKey('preset-$id'));
+      await t.pumpWidget(
+        MaterialApp(
+          theme: size.width < 400 ? ThemeData.dark() : ThemeData.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) =>
+                      NetworkPanel(request: request, nodes: const [], openPolicy: true, mobile: size.width < 400),
+                ),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tap(find.text('打开'));
+      expect(t.getTopLeft(card(white)).dy, lessThanOrEqualTo(t.getTopLeft(card(black)).dy));
+      expect(find.textContaining('黑名单内的网站'), findsOneWidget);
+      await tap(find.text('默认直连'));
+      expect(card(black), findsOneWidget);
+      expect(card(white), findsNothing);
+      await tap(card(black));
+      expect(find.text('保存会重启代理'), findsOneWidget);
+      await tap(find.text('默认代理'));
+      expect(card(black), findsNothing);
+      await tap(card(white));
+      expect(find.text('已保存'), findsOneWidget);
+      await tap(find.text('去广告'));
+      expect(card('sr_cnip'), findsNothing);
+      await tap(card(black));
+      await tap(find.byTooltip('关闭'));
+      expect(writes, 0);
+      await tap(find.text('打开'));
+      await tap(card(black));
+      await tap(find.text('保存策略'));
+      expect(find.text('未能保存策略'), findsOneWidget);
+      expect(policy['preset'], white);
+      await tap(find.text('保存策略'));
+      expect(find.byType(NetworkPanel), findsNothing);
+      expect(policy['preset'], black);
+      expect((policy['rules'] as List).single, {'match': 'keep.invalid', 'direct': true});
+      expect(policy['groups'], {'AI': 'direct'});
+      expect(writes, 2);
     });
   }
   for (final mobile in [false, true]) {
@@ -115,7 +212,7 @@ void main() {
       int reveals = 0;
       int checks = 0;
       final resize = <bool>[];
-      Future<void> show({String mode = '', Phase phase = Phase.idle}) => t.pumpWidget(
+      Future<void> show({String mode = '', Phase phase = Phase.idle, bool smart = true}) => t.pumpWidget(
         MaterialApp(
           home: RocketView(
             phase: phase,
@@ -138,7 +235,8 @@ void main() {
             down: 0,
             up: 0,
             when: null,
-            smart: true,
+            smart: smart,
+            routing: (preset: 'sr_top500_whitelist_ad', title: '白名单 + 去广告', customCount: 2),
             theme: ThemeMode.light,
             sources: const [(id: 'id', name: 'fixture', remote: true, count: 1)],
             toggle: () {},
@@ -173,7 +271,22 @@ void main() {
         expect(find.text('系统代理已启动'), findsNothing);
         expect(find.text('已暂停节点，流量直连'), findsOneWidget);
       }
+      await show(smart: false);
+      await t.pumpAndSettle();
+      expect(find.text('分流已暂停'), findsOneWidget);
+      expect(find.textContaining('白名单内的网站'), findsNothing);
       await show();
+      await t.pumpAndSettle();
+      expect(find.text('白名单 + 去广告'), findsOneWidget);
+      expect(find.text('自定义 2 条'), findsOneWidget);
+      expect(find.textContaining('白名单内的网站'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('home-routing')));
+      await t.pumpAndSettle();
+      // No manifest (regional routing) should lead to the custom editor.
+      expect(find.byTooltip('添加规则'), findsOneWidget);
+      expect(find.text('记录连接'), findsNothing);
+      await t.tap(find.byTooltip('关闭'));
+      await t.pumpAndSettle();
       Future<void> tap(String tooltip) async {
         await t.tap(find.byTooltip(tooltip));
         await t.pumpAndSettle();

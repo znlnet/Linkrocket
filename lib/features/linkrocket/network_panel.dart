@@ -63,10 +63,17 @@ class _AddressState extends State<_Address> {
 }
 
 class NetworkPanel extends StatefulWidget {
-  const NetworkPanel({required this.request, required this.nodes, this.mobile = false, super.key});
+  const NetworkPanel({
+    required this.request,
+    required this.nodes,
+    this.mobile = false,
+    this.openPolicy = false,
+    super.key,
+  });
   final NetworkCall request;
   final List<RocketNode> nodes;
   final bool mobile;
+  final bool openPolicy;
   @override
   State<NetworkPanel> createState() => _NetworkPanelState();
 }
@@ -78,11 +85,15 @@ class _NetworkPanelState extends State<NetworkPanel> {
   bool recording = false;
   bool smart = true;
   bool running = false;
-  int tab = 0;
+  late int tab = widget.openPolicy ? 1 : 0;
   int filter = 0;
   int serial = 0;
   bool polling = false;
-  bool dirty = false;
+  String savedPreset = 'sr_cnip_ad';
+  int presetFilter = 0;
+  bool customDirty = false;
+  bool showGroups = false;
+  bool get dirty => customDirty || preset != savedPreset || match.text.trim().isNotEmpty;
   bool direct = true;
   String query = '';
   String preset = 'sr_cnip_ad';
@@ -126,6 +137,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
       if (!mounted || serial != seq) return;
       setState(() {
         if (loading || op == 'policy') {
+          error = null;
           final p = r['policy'] as Map;
           final book = r['preset'] as Map?;
           choices = Map<String, dynamic>.from(book?['choices'] as Map? ?? {});
@@ -133,14 +145,15 @@ class _NetworkPanelState extends State<NetworkPanel> {
           bindings = Map<String, String>.from(p['groups'] as Map? ?? {});
           preset = (p['preset'] as String?)?.isNotEmpty == true ? p['preset'] as String : 'sr_cnip_ad';
           rules = [for (final it in p['rules'] as List? ?? []) Map<String, dynamic>.from(it as Map)];
-          dirty = false;
+          savedPreset = preset;
+          customDirty = false;
+          if (tab == 1 && choices.isEmpty) tab = 2;
         }
         loading = false;
         recording = r['recording'] == true;
         running = r['running'] == true;
         smart = r['smart'] == true;
         visits = (r['visits'] as List).cast<Map<String, dynamic>>();
-        if (op == 'policy') error = null;
       });
     } catch (e) {
       if (mounted && seq == serial) setState(() => error = e is FormatException ? e.message : '本机服务暂时不可用');
@@ -156,7 +169,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
 
   void change(VoidCallback fn) {
     setState(() {
-      dirty = true;
+      customDirty = true;
       error = null;
       fn();
     });
@@ -288,141 +301,193 @@ class _NetworkPanelState extends State<NetworkPanel> {
     );
   }
 
-  Widget policy(BuildContext c) {
-    final option = choices[preset] as Map?;
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            children: [
-              if (!smart) Text('当前为全局代理。切换到智能分流后生效。', style: face(14, semi, accent(c))),
-              if (option != null) ...[
-                Text('分流方案', style: face(15, semi, ink(c))),
-                DropdownButton<String>(
-                  isExpanded: true,
-                  key: const ValueKey('presets'),
-                  value: preset,
-                  onChanged: (v) => change(() => preset = v!),
-                  items: [
-                    for (final e in choices.entries)
-                      DropdownMenuItem(
-                        value: e.key,
-                        child: Text((e.value as Map)['title'] as String, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                ),
-                Text(
-                  "Johnshall  ·  离线规则  ·  ${option['count']} 条  ·  未匹配时${option['final'] == 'direct' ? '直连' : '走当前节点'}",
-                  style: face(13, semi, hint(c)),
-                ),
-                if (preset.startsWith('lazy'))
-                  Text('按域名和 IP 分流。未启用请求头、网址正则和 ASN 匹配，不解密 HTTPS。', style: face(12, FontWeight.w400, hint(c))),
-                if (preset == 'lazy_group')
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text('服务策略组'),
-                    subtitle: Text(widget.mobile ? '分组可选择当前节点或直连' : '可指定节点，失效或移除后使用当前节点'),
-                    children: [
-                      for (final d in defaults.entries)
-                        Row(
-                          children: [
-                            SizedBox(width: 95, child: Text(d.key, overflow: TextOverflow.ellipsis)),
-                            Expanded(
-                              child: DropdownButton<String>(
-                                isExpanded: true,
-                                value: binding(d.key, d.value as String),
-                                onChanged: (v) => change(() => bindings[d.key] = v!),
-                                items: [
-                                  const DropdownMenuItem(value: 'proxy', child: Text('当前节点')),
-                                  const DropdownMenuItem(value: 'direct', child: Text('直连')),
-                                  if (!widget.mobile)
-                                    for (final node in widget.nodes)
-                                      DropdownMenuItem(value: node.id, child: _label('${node.name} · ${node.caption}')),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                Divider(height: 30, color: line(c)),
-              ],
-              Text('自定义规则', style: face(15, semi, ink(c))),
-              const SizedBox(height: 5),
-              Text('支持域名及其子域、IP 和 CIDR 网段。新规则排在前面，域名优先匹配，局域网 IP 保持直连。', style: face(13, FontWeight.w400, hint(c))),
-              const SizedBox(height: 10),
+  Widget custom(BuildContext c) => ListView(
+    children: [
+      if (preset == 'lazy_group')
+        ExpansionTile(
+          initiallyExpanded: showGroups,
+          onExpansionChanged: (expanded) => showGroups = expanded,
+          tilePadding: EdgeInsets.zero,
+          title: const Text('服务策略组'),
+          subtitle: Text(widget.mobile ? '分组可选择当前节点或直连' : '可指定节点，失效或移除后使用当前节点'),
+          children: [
+            for (final d in defaults.entries)
               Row(
                 children: [
+                  SizedBox(width: 95, child: Text(d.key, overflow: TextOverflow.ellipsis)),
                   Expanded(
-                    child: TextField(
-                      controller: match,
-                      onSubmitted: (_) => add(),
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        hintText: 'example.com',
-                        border: OutlineInputBorder(),
-                      ),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: binding(d.key, d.value as String),
+                      onChanged: (v) => change(() => bindings[d.key] = v!),
+                      items: [
+                        const DropdownMenuItem(value: 'proxy', child: Text('当前节点')),
+                        const DropdownMenuItem(value: 'direct', child: Text('直连')),
+                        if (!widget.mobile)
+                          for (final node in widget.nodes)
+                            DropdownMenuItem(value: node.id, child: _label('${node.name} · ${node.caption}')),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  DropdownButton<bool>(
-                    value: direct,
-                    onChanged: (v) => setState(() => direct = v!),
-                    items: const [
-                      DropdownMenuItem(value: true, child: Text('直连')),
-                      DropdownMenuItem(value: false, child: Text('节点')),
-                    ],
-                  ),
-                  IconButton(
-                    tooltip: '添加规则',
-                    onPressed: add,
-                    icon: Icon(Icons.add_circle_outline, color: accent(c)),
                   ),
                 ],
               ),
-              for (var i = 0; i < rules.length; i++)
-                Row(
-                  children: [
-                    Expanded(child: Text(rules[i]['match'] as String)),
-                    TextButton(
-                      onPressed: () => change(() => rules[i]['direct'] = rules[i]['direct'] != true),
-                      child: Text(rules[i]['direct'] == true ? '直连' : '节点'),
-                    ),
-                    IconButton(
-                      tooltip: '上移',
-                      onPressed: i == 0 ? null : () => change(() => rules.insert(i - 1, rules.removeAt(i))),
-                      icon: const Icon(Icons.arrow_upward_rounded),
-                    ),
-                    IconButton(
-                      tooltip: '删除规则',
-                      onPressed: () => change(() => rules.removeAt(i)),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                  ],
-                ),
+          ],
+        ),
+      if (preset == 'lazy_group') Divider(height: 26, color: line(c)),
+      Text('自定义规则  ·  ${rules.length} / 200', style: face(15, semi, ink(c))),
+      const SizedBox(height: 5),
+      Text('支持域名及其子域、IP 和 CIDR 网段。新规则排在前面，域名优先匹配，局域网 IP 保持直连。', style: face(13, FontWeight.w400, hint(c))),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: match,
+              onChanged: (_) => setState(() => error = null),
+              onSubmitted: (_) => add(),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: tint(c),
+                isDense: true,
+                hintText: 'example.com',
+                border: OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          DropdownButton<bool>(
+            value: direct,
+            onChanged: (v) => setState(() => direct = v!),
+            items: const [
+              DropdownMenuItem(value: true, child: Text('直连')),
+              DropdownMenuItem(value: false, child: Text('节点')),
             ],
           ),
+          IconButton(
+            tooltip: '添加规则',
+            onPressed: add,
+            icon: Icon(Icons.add_circle_outline, color: accent(c)),
+          ),
+        ],
+      ),
+      for (var i = 0; i < rules.length; i++)
+        Row(
+          children: [
+            Expanded(child: Text(rules[i]['match'] as String)),
+            TextButton(
+              onPressed: () => change(() => rules[i]['direct'] = rules[i]['direct'] != true),
+              child: Text(rules[i]['direct'] == true ? '直连' : '节点'),
+            ),
+            IconButton(
+              tooltip: '上移',
+              onPressed: i == 0 ? null : () => change(() => rules.insert(i - 1, rules.removeAt(i))),
+              icon: const Icon(Icons.arrow_upward_rounded),
+            ),
+            IconButton(
+              tooltip: '删除规则',
+              onPressed: () => change(() => rules.removeAt(i)),
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
         ),
+    ],
+  );
+
+  String binding(String key, String def) {
+    final v = bindings[key] ?? def;
+    return v == 'direct' || widget.nodes.any((n) => n.id == v) ? v : 'proxy';
+  }
+
+  Future<void> save() async {
+    if (match.text.trim().isNotEmpty) {
+      if (tab != 2) {
+        setState(() {
+          tab = 2;
+          error = '有尚未添加的自定义规则，请确认或清空输入后再保存。';
+        });
+        return;
+      }
+      add();
+    }
+    await update('policy', {
+      'policy': {'preset': choices.isEmpty ? '' : preset, 'groups': bindings, 'rules': rules},
+    });
+    if (!mounted) return;
+    if (error != null && customDirty) setState(() => tab = 2);
+    if (widget.openPolicy && error == null && !dirty && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context);
+    }
+  }
+
+  Widget policy(BuildContext c) {
+    final option = choices[preset] as Map?;
+    final status = !smart
+        ? '切回智能分流后生效'
+        : dirty
+        ? running
+              ? '保存会重启代理'
+              : '有未保存的修改'
+        : option != null
+        ? "Johnshall · ${option['count']} 条离线规则"
+        : '策略已保存';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: tab == 2
+              ? custom(c)
+              : _PresetPicker(
+                  choices: choices,
+                  selected: preset,
+                  saved: savedPreset,
+                  filter: presetFilter,
+                  onFilter: (v) => setState(() => presetFilter = v),
+                  onSelect: (id) => setState(() {
+                    preset = id;
+                    error = null;
+                  }),
+                ),
+        ),
+        if (tab == 1 && preset.startsWith('lazy'))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('仅按域名和 IP 分流，不匹配请求头、网址正则或 ASN。', style: face(12, FontWeight.w400, hint(c))),
+          ),
+        if (tab == 1 && preset == 'lazy_group')
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() {
+                tab = 2;
+                showGroups = true;
+              }),
+              icon: const Icon(Icons.tune_rounded, size: 17),
+              label: const Text('配置服务策略组'),
+            ),
+          ),
         Divider(height: 20, color: line(c)),
         Row(
           children: [
             Expanded(
-              child: Text(
-                !dirty
-                    ? '策略已保存'
-                    : running && smart
-                    ? '保存会重启代理'
-                    : '有未保存的修改',
-                style: face(12, semi, hint(c)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(option?['title'] as String? ?? '区域分流', style: face(14, semi, ink(c))),
+                  const SizedBox(height: 3),
+                  Text(status, style: face(12, FontWeight.w400, !smart || dirty ? accent(c) : hint(c))),
+                ],
               ),
             ),
+            const SizedBox(width: 8),
             FilledButton(
-              onPressed: !dirty || busy
-                  ? null
-                  : () => update('policy', {
-                      'policy': {'preset': choices.isEmpty ? '' : preset, 'groups': bindings, 'rules': rules},
-                    }),
-              child: const Text('保存策略'),
+              onPressed: !dirty || busy ? null : save,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                backgroundColor: accent(c),
+                foregroundColor: night(c) ? darkBg : Colors.white,
+                shape: shape(13),
+              ),
+              child: Text(dirty ? '保存策略' : '已保存', style: const TextStyle(fontWeight: semi)),
             ),
           ],
         ),
@@ -430,57 +495,104 @@ class _NetworkPanelState extends State<NetworkPanel> {
     );
   }
 
-  String binding(String key, String def) {
-    final v = bindings[key] ?? def;
-    return v == 'direct' || widget.nodes.any((n) => n.id == v) ? v : 'proxy';
+  Widget tabs(BuildContext c, bool wide) {
+    const titles = ['连接日志', '分流策略', '自定义'];
+    const icons = [Icons.receipt_long_rounded, Icons.alt_route_rounded, Icons.tune_rounded];
+    return Row(
+      children: [
+        Expanded(
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: tint(c), borderRadius: BorderRadius.circular(14)),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(
+                children: [
+                  for (var i = 0; i < titles.length; i++)
+                    if (i != 1 || loading || choices.isNotEmpty)
+                      Expanded(
+                        child: Semantics(
+                          selected: tab == i,
+                          child: TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              minimumSize: const Size(0, 40),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: shape(11),
+                              foregroundColor: tab == i ? accent(c) : hint(c),
+                              backgroundColor: tab == i ? paper(c) : Colors.transparent,
+                            ),
+                            onPressed: () {
+                              if (tab == i || busy) return;
+                              FocusScope.of(c).unfocus();
+                              setState(() {
+                                tab = i;
+                                if (tab == 0) query = '';
+                              });
+                            },
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (wide) ...[Icon(icons[i], size: 18), const SizedBox(width: 7)],
+                                Flexible(
+                                  child: Text(
+                                    titles[i],
+                                    style: TextStyle(fontSize: wide ? 15 : 13, fontWeight: semi),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: '关闭',
+          onPressed: busy ? null : () => Navigator.pop(c),
+          icon: Icon(Icons.close_rounded, color: hint(c)),
+        ),
+      ],
+    );
   }
 
   @override
-  Widget build(BuildContext c) => Dialog(
-    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-    backgroundColor: paper(c),
-    shape: shape(22),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 680, maxHeight: 640),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('连接日志')),
-                      ButtonSegment(value: 1, label: Text('分流策略')),
-                    ],
-                    selected: {tab},
-                    onSelectionChanged: (s) => setState(() {
-                      tab = s.first;
-                      if (tab == 0) query = '';
-                    }),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '关闭',
-                  onPressed: busy ? null : () => Navigator.pop(c),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            if (error != null) Text(error!, style: const TextStyle(color: Color(0xffcf374d))),
-            if (busy) const LinearProgressIndicator(),
-            Expanded(
-              child: loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : AbsorbPointer(absorbing: busy, child: tab == 0 ? logs(c) : policy(c)),
-            ),
-          ],
+  Widget build(BuildContext c) {
+    final wide = MediaQuery.sizeOf(c).width >= 640;
+    return Dialog(
+      insetPadding: EdgeInsets.all(wide ? 22 : 10),
+      backgroundColor: paper(c),
+      shape: shape(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 680),
+        child: Padding(
+          padding: EdgeInsets.all(wide ? 22 : 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tabs(c, wide),
+              const SizedBox(height: 12),
+              if (error != null) Text(error!, style: const TextStyle(color: Color(0xffcf374d))),
+              if (busy) const LinearProgressIndicator(),
+              Expanded(
+                child: loading
+                    ? Center(
+                        child: error == null
+                            ? const CircularProgressIndicator()
+                            : TextButton(
+                                onPressed: polling ? null : () => update('activity'),
+                                child: const Text('重新加载'),
+                              ),
+                      )
+                    : AbsorbPointer(absorbing: busy, child: tab == 0 ? logs(c) : policy(c)),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
