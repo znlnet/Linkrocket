@@ -2,6 +2,14 @@
 
 2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
+## macOS 便携版 0.2.5
+
+[GitHub Releases](https://github.com/znlnet/Linkrocket/releases) 提供 macOS 14 及以上版本的测试包。Apple 芯片选择 arm64，Intel 选择 x86_64。首次从 0.2.4 或更早版本升级时，先退出旧版，解压后替换应用。测试包使用临时签名，未经 Apple 公证，macOS 可能阻止打开。请保留系统安全设置。
+
+- 从「设置」、Linkrocket 应用菜单或菜单栏火箭选择「检查更新」。只在点击时访问 GitHub。确认后下载匹配架构的 ZIP，核对长度和 SHA-256 后在访达中显示，由用户手动替换应用。客户端不会自动安装或重启。
+- 节点名保留国旗、肤色和组合表情。旧的导入记录如果已经丢失组合符，需要刷新订阅或重新导入。应用继续使用系统网页代理或独立代理浏览器，不创建 VPN。
+- 发布流程和验证方法见 [macOS 构建说明](portable/macos/README.md)，外部请求见[隐私说明](docs/privacy.md)。
+
 ## macOS 便携版 0.2.4
 
 Apple 芯片测试版，适用 macOS 14 及以上。先退出旧版，在设置里更新一次订阅。对手动导入且缺少 SNI 的 WebSocket + TLS 节点，请重新导入。当前包不会创建 VPN 配置。测试包继续采用临时签名，尚未在 Mac 实机验证。
@@ -170,6 +178,8 @@ flutter build ios --release --no-codesign --target lib/main_prod.dart
 ```
 
 ### 可选的手动构建
+
+[macOS 发布流程](.github/workflows/release-macos.yml) 在专用分支提交新版 VERSION 或手动运行时发布 Mac 包。
 
 `.github/workflows/linkrocket.yml` 仅响应手动运行。它提供 Android 调试 APK、Windows 发布目录和 Apple 平台编译检查选项，未在远端运行。前两项会在运行后将测试文件留在所用仓库的 Actions 构建记录中 3 天。工作流不会发布商店版本或创建 GitHub Release。运行前请核对仓库访问权限、平台许可和构建环境。
 

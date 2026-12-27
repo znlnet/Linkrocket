@@ -29,6 +29,7 @@ class _PortableState extends State<Portable> {
   RocketNode? selected;
   ThemeMode theme = ThemeMode.system;
   String systemProxy = '';
+  String? clientVersion;
   bool smart = true;
   bool busy = false;
   bool polling = false;
@@ -92,6 +93,7 @@ class _PortableState extends State<Portable> {
     sources = origins;
     nodes = items;
     stars = pins;
+    clientVersion = s['macVersion'] as String?;
     systemProxy = s['systemProxy'] as String? ?? '';
     smart = s['smart'] as bool;
     theme = ThemeMode.values.byName(s['theme'] as String);
@@ -236,6 +238,8 @@ class _PortableState extends State<Portable> {
         remove: (id) => call('remove', {'id': id}),
         network: network,
         systemProxy: systemProxy,
+        clientVersion: clientVersion,
+        checkUpdate: clientVersion == null ? null : () => call('checkUpdate'),
         proxyWindow: () => call('browser'),
         add: (data) async {
           final ok = await call('add', {'text': data.text, 'name': data.name, 'hours': data.interval});

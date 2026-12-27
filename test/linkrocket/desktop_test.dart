@@ -4,6 +4,13 @@ import 'package:hiddify/features/linkrocket/dashboard.dart';
 import 'package:hiddify/features/linkrocket/nodes.dart';
 
 void main() {
+  test('original node labels keep flags, modifiers and joined emoji', () {
+    const name = '🇭🇰 香港 🚀 👩🏽‍💻';
+    const node = RocketNode('id', name, '', 'VLESS');
+    expect(node.name, name);
+    expect(node.country, 'hk');
+    expect(indexProfile('id', '', '{"outbounds":[{"type":"vless","tag":"$name"}]}').single.name, name);
+  });
   test('region aliases and numbered names', () {
     for (final pair in {
       'HK01': 'hk',
@@ -106,11 +113,14 @@ void main() {
       addTearDown(t.view.resetPhysicalSize);
       const node = RocketNode('id', 'HK01', 'fixture', 'VLESS');
       int reveals = 0;
+      int checks = 0;
       Future<void> show({String mode = '', Phase phase = Phase.idle}) => t.pumpWidget(
         MaterialApp(
           home: RocketView(
             phase: phase,
             systemProxy: mode,
+            clientVersion: mobile ? null : '0.2.5',
+            checkUpdate: mobile ? null : () => checks++,
             nodes: const [node],
             selected: node,
             stars: const {},
@@ -184,6 +194,15 @@ void main() {
         await tap('展开节点列表');
         expect(find.text('HK01'), findsNWidgets(2));
         await tap('设置');
+      }
+      expect(checks, 0);
+      if (mobile) {
+        expect(find.text('检查更新'), findsNothing);
+      } else {
+        expect(find.textContaining('Linkrocket 0.2.5'), findsOneWidget);
+        await t.tap(find.text('检查更新'));
+        await t.pumpAndSettle();
+        expect(checks, 1);
       }
       await tap('订阅地址');
       expect(reveals, 0);

@@ -1,6 +1,7 @@
 """Offline integrity checks for the cross-built test zip. Does not evaluate Apple trust."""
 import hashlib, plistlib, stat, struct, sys, zipfile
 from pathlib import Path
+from version import VERSION
 
 def check(condition, problem):
     if not condition: raise ValueError(problem)
@@ -81,7 +82,7 @@ def verify(path, architecture='universal'):
         check(all(not Path(n).is_absolute() and '..' not in Path(n).parts for n in z.namelist()),'unsafe paths')
         info=z.read(prefix+'Info.plist')
         p=plistlib.loads(info)
-        check(p['CFBundleIdentifier']=='dev.linkrocket.portable' and p['CFBundleShortVersionString']=='0.2.4' and p['CFBundleExecutable']=='Linkrocket' and p['LSMinimumSystemVersion']=='14.0','app metadata')
+        check(p['CFBundleIdentifier']=='dev.linkrocket.portable' and p['CFBundleShortVersionString']==VERSION and p['CFBundleExecutable']=='Linkrocket' and p['LSMinimumSystemVersion']=='14.0','app metadata')
         manifest=z.read(prefix+'_CodeSignature/CodeResources')
         sealed=plistlib.loads(manifest)['files2']
         check({'Resources/Linkrocket.icns','Resources/geoip.dat','Resources/geosite.dat','Resources/licenses/Hiddify-App.md','Resources/licenses/Hiddify-Core.md','Resources/licenses/Xray-Core.txt'}<=set(sealed),'resources')

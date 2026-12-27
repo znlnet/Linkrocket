@@ -8,6 +8,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 var profileKey [32]byte
@@ -82,3 +85,10 @@ func openProxyBrowser(dir string) error {
 	}
 	return errors.New("未找到 Chrome 或 Edge，可在其他应用中设置 127.0.0.1:17890")
 }
+
+func markUpdate(path string) error {
+	// Keep Gatekeeper's normal downloaded-file checks on manual extraction.
+	value := fmt.Sprintf("0081;%x;Linkrocket;", time.Now().Unix())
+	return unix.Setxattr(path, "com.apple.quarantine", []byte(value), 0)
+}
+func revealUpdate(path string) error { return exec.Command("/usr/bin/open", "-R", path).Run() }

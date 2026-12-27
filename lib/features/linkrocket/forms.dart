@@ -97,9 +97,7 @@ class _PreferencesState extends State<_Preferences> {
           children: [
             Icon(s.remote ? Icons.link : Icons.edit_outlined, color: accent(c), size: 20),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(s.name, style: face(15, semi, ink(c)), overflow: TextOverflow.ellipsis),
-            ),
+            Expanded(child: _label(s.name, style: face(15, semi, ink(c)))),
             Text('${s.count} 个', style: face(13, FontWeight.w500, hint(c))),
             if (s.remote && v.network != null)
               IconButton(
@@ -127,7 +125,7 @@ class _PreferencesState extends State<_Preferences> {
                   context: c,
                   builder: (ctx) => AlertDialog(
                     title: const Text('移除来源？'),
-                    content: Text('将删除「${s.name}」及其中的所有节点。如果正在使用该来源，连接会断开。'),
+                    content: _label('将删除「${s.name}」及其中的所有节点。如果正在使用该来源，连接会断开。', maxLines: 6),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
                       TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('移除')),
@@ -152,10 +150,18 @@ class _PreferencesState extends State<_Preferences> {
             v.advanced!();
           },
         ),
+      if (v.checkUpdate != null)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('检查更新'),
+          subtitle: const Text('从 GitHub 检查新版本，确认后下载'),
+          trailing: const Icon(Icons.system_update_alt_rounded),
+          onTap: v.busy ? null : v.checkUpdate,
+        ),
       Divider(color: line(c), height: 28),
       Text(
         v.proxyWindow != null
-            ? 'Linkrocket ${v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS ? '0.2.4' : '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
+            ? 'Linkrocket ${v.clientVersion ?? '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
             : v.demo
             ? 'Linkrocket 交互预览 · 网络状态和数据均为模拟，关闭后重置。'
             : 'Linkrocket · 基于 Hiddify 5.9.15 · 许可含附加条款',
@@ -163,8 +169,11 @@ class _PreferencesState extends State<_Preferences> {
       ),
       if (!v.demo)
         TextButton(
-          onPressed: () =>
-              showLicensePage(context: c, applicationName: 'Linkrocket', applicationVersion: '0.2 · Hiddify 5.9.15'),
+          onPressed: () => showLicensePage(
+            context: c,
+            applicationName: 'Linkrocket',
+            applicationVersion: '${v.clientVersion ?? '0.2'} · Hiddify 5.9.15',
+          ),
           child: const Text('开源许可'),
         ),
     ]);

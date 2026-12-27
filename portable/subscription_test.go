@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -85,5 +86,18 @@ func TestSubscriptionPrivacy(t *testing.T) {
 		if displayName(label, "") != "" {
 			t.Fatal("sensitive label")
 		}
+	}
+}
+
+func TestEmojiLabels(t *testing.T) {
+	a := testApp(t)
+	const name = "🇭🇰 香港 🚀 👩🏽‍💻"
+	data := testLink("127.0.0.1:40001", url.PathEscape(name))
+	nodes, err := a.t.parse(context.Background(), []byte(data), true)
+	if err != nil || len(nodes) != 1 || nodes[0].Name != name {
+		t.Fatalf("label lost after import: %v", err)
+	}
+	if displayName("\u202e"+name+"\n", "") != name {
+		t.Error("unsafe controls or broken emoji")
 	}
 }

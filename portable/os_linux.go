@@ -18,3 +18,6 @@ func protect(in []byte) ([]byte, error)        { return in, nil }
 func unprotect(in []byte) ([]byte, error)      { return in, nil }
 func showError(msg string)                     { fmt.Fprintln(os.Stderr, msg) }
 func watchChild(cmd *exec.Cmd) (func(), error) { return func() {}, nil }
+
+func markUpdate(string) error   { return errors.New("macOS only") }
+func revealUpdate(string) error { return errors.New("macOS only") }

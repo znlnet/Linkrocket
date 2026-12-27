@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:circle_flags/circle_flags.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hiddify/features/linkrocket/emoji_native.dart'
+    if (dart.library.js_interop) 'package:hiddify/features/linkrocket/emoji_web.dart';
 import 'package:hiddify/features/linkrocket/nodes.dart';
 
 part 'forms.dart';
-part 'visuals.dart';
 part 'network_panel.dart';
+part 'visuals.dart';
 
 const violet = Color(0xff6042fa);
 const iris = Color(0xffa08aff);
@@ -35,6 +39,52 @@ void notice(BuildContext c, String m) {
   final s = ScaffoldMessenger.of(c);
   s.hideCurrentSnackBar();
   s.showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3)));
+}
+
+final _emoji = RegExp(r'[\u{1f000}-\u{1faff}\u2600-\u27bf\ufe0f\u20e3]', unicode: true);
+
+Widget _label(
+  String text, {
+  TextStyle? style,
+  int maxLines = 1,
+  TextAlign? textAlign,
+  TextOverflow overflow = TextOverflow.ellipsis,
+}) {
+  if (!kIsWeb || !_emoji.hasMatch(text)) {
+    return Text(text, style: style, maxLines: maxLines, overflow: overflow, textAlign: textAlign);
+  }
+  final spans = <InlineSpan>[];
+  final plain = StringBuffer();
+  void flush() {
+    if (plain.isEmpty) return;
+    spans.add(TextSpan(text: plain.toString()));
+    plain.clear();
+  }
+
+  final size = (style?.fontSize ?? 15) * 1.25;
+  for (final cluster in text.characters) {
+    final png = _emoji.hasMatch(cluster) ? emojiPng(cluster) : null;
+    if (png == null) {
+      plain.write(cluster);
+    } else {
+      flush();
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Image.memory(png, width: size, height: size, excludeFromSemantics: true),
+        ),
+      );
+    }
+  }
+  flush();
+  return Text.rich(
+    TextSpan(children: spans),
+    semanticsLabel: text,
+    style: style,
+    maxLines: maxLines,
+    overflow: overflow,
+    textAlign: textAlign,
+  );
 }
 
 enum Phase { idle, starting, connected, waiting, failed, stopping, reloading, unreachable }
@@ -68,6 +118,8 @@ class RocketView extends StatefulWidget {
     this.proxyWindow,
     this.network,
     this.systemProxy = '',
+    this.clientVersion,
+    this.checkUpdate,
     this.demo = false,
     this.loading = false,
     this.mobileCamera = false,
@@ -93,6 +145,8 @@ class RocketView extends StatefulWidget {
   final VoidCallback? proxyWindow;
   final NetworkCall? network;
   final String systemProxy;
+  final String? clientVersion;
+  final VoidCallback? checkUpdate;
   final ValueChanged<RocketNode> choose;
   final ValueChanged<RocketNode> favorite;
   final ValueChanged<String> remove;
@@ -537,10 +591,8 @@ class _RocketViewState extends State<RocketView> {
                                   Icon(Icons.add_circle_outline, color: accent(c)),
                                 const SizedBox(width: 11),
                                 Expanded(
-                                  child: Text(
+                                  child: _label(
                                     n?.name ?? (widget.loading ? '读取节点…' : '添加节点'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: face(wide ? 18 : 16, semi, ink(c)),
                                   ),
                                 ),
@@ -786,19 +838,9 @@ class _RocketViewState extends State<RocketView> {
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          n.name,
-                                          style: face(wide ? 17 : 15, semi, ink(c)),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                        _label(n.name, style: face(wide ? 17 : 15, semi, ink(c))),
                                         const SizedBox(height: 3),
-                                        Text(
-                                          n.caption,
-                                          style: face(wide ? 13 : 12, FontWeight.w400, hint(c)),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                        _label(n.caption, style: face(wide ? 13 : 12, FontWeight.w400, hint(c))),
                                       ],
                                     ),
                                   ),

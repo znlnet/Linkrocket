@@ -10,11 +10,15 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
 //go:embed ui.html
 var ui []byte
+
+//go:embed macos/VERSION
+var macVersion string
 
 // The macOS window owns a private pipe. Other platforms use browser heartbeats.
 var windowClosed <-chan struct{}
@@ -48,6 +52,8 @@ func launch() error {
 	}
 	a := &App{t: t, c: c}
 	if runtime.GOOS == "darwin" {
+		a.macVersion = strings.TrimSpace(macVersion)
+		a.updates = make(chan bool, 1)
 		a.book, err = readPreset(filepath.Join(t.Assets, "routing.json"))
 		if err != nil {
 			ln.Close()

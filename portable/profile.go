@@ -312,6 +312,10 @@ func links(data []byte, remote bool) ([]byte, error) {
 }
 func clean(s string) string {
 	s = strings.Map(func(r rune) rune {
+		// Preserve joiners and subdivision flag tags, but never bidi overrides.
+		if r == '\u200d' || (r >= 0xe0020 && r <= 0xe007f) {
+			return r
+		}
 		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
 			return -1
 		}

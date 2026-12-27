@@ -3,6 +3,7 @@ Use an empty output directory. Never modifies the input archive or installed app
 """
 import argparse, os, plistlib, shutil, stat, struct, subprocess, sys, tempfile, zipfile
 from pathlib import Path
+from version import VERSION
 from check_package import verify, check
 
 CPU={'arm64':0x100000c,'x86_64':0x1000007}
@@ -51,7 +52,7 @@ def build(z,dest,architecture):
             subprocess.run(['codesign','--verify','--strict','--deep',app],check=True)
         else:
             subprocess.run(['rcodesign','sign',app],check=True)
-        filename='Linkrocket-0.2.4-macOS-'+architecture+'.zip'
+        filename=f'Linkrocket-{VERSION}-macOS-'+architecture+'.zip'
         tentative=Path(temp)/filename
         with zipfile.ZipFile(tentative,'x',zipfile.ZIP_DEFLATED,compresslevel=9) as part:
             for path in sorted(app.rglob('*')):

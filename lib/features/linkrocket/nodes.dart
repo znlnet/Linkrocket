@@ -101,9 +101,7 @@ class RocketNode {
         '';
   }
 
-  String get name => tag.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim().isEmpty
-      ? tag
-      : tag.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim();
+  String get name => tag;
 }
 
 List<RocketNode> indexProfile(String profile, String source, String content) {

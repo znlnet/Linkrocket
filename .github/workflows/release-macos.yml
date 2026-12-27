@@ -1,0 +1,131 @@
+name: Release Linkrocket for macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [linkrocket]
+    paths: [portable/macos/VERSION]
+
+permissions:
+  contents: read
+concurrency:
+  group: linkrocket-macos-release
+  cancel-in-progress: false
+
+jobs:
+  web:
+    if: github.repository == 'znlnet/Linkrocket' && github.ref == 'refs/heads/linkrocket'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+          persist-credentials: false
+      - id: version
+        working-directory: portable/macos
+        run: python3 -c 'from version import VERSION; print("version=" + VERSION)' >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+        with:
+          channel: stable
+          flutter-version: '3.38.5'
+      - name: Test and package the offline interface
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk python3-venv
+          python3 -m venv "$RUNNER_TEMP/fonts"
+          source "$RUNNER_TEMP/fonts/bin/activate"
+          python3 -m pip install fonttools==4.61.1
+          flutter pub get
+          flutter test --no-pub test/linkrocket/desktop_test.dart
+          flutter build web --no-pub --release --no-web-resources-cdn --no-wasm-dry-run --target lib/portable.dart
+          python3 tool/package_portable.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-ui
+          path: portable/ui.html
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: web
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      VERSION: ${{ needs.web.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-ui
+          path: portable
+      - name: Test update handling
+        working-directory: portable
+        run: |
+          go vet ./...
+          go test -race -run '^TestUpdate' -count=1 .
+      - name: Build, ad hoc sign and verify both architectures
+        run: |
+          set -euo pipefail
+          python3 portable/macos/package.py
+          python3 portable/macos/split.py "build/linkrocket-mac/Linkrocket-$VERSION-macOS-Universal.zip" --out dist
+          cd dist
+          for arch in arm64 x86_64; do
+            zip="Linkrocket-$VERSION-macOS-$arch.zip"
+            unzip -q "$zip" -d "$RUNNER_TEMP/$arch"
+            app="$RUNNER_TEMP/$arch/Linkrocket.app"
+            codesign --verify --strict --deep "$app"
+            test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
+            for binary in "$app/Contents/"{MacOS/Linkrocket,Helpers/*,Frameworks/*.dylib}; do
+              test "$(lipo -archs "$binary")" = "$arch"
+            done
+          done
+          shasum -a 256 Linkrocket-*.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [web, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: Publish verified archives to this commit
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="linkrocket-v$VERSION"
+          arm="Linkrocket-$VERSION-macOS-arm64.zip"
+          intel="Linkrocket-$VERSION-macOS-x86_64.zip"
+          sha256sum "$arm" "$intel" | diff - SHA256SUMS.txt
+          # Never attach new binaries to an existing tag or superseded commit.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/linkrocket" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq 'length')" = 0
+          gh release create "$tag" "$arm" "$intel" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Linkrocket $VERSION · macOS" \
+            --notes '适用于 macOS 14 及以上。Apple 芯片选 arm64，Intel 选 x86_64。测试包使用临时签名，未经 Apple 公证。请退出旧版后解压并替换应用。后续可在设置或火箭菜单选择「检查更新」。'

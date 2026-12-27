@@ -188,6 +188,9 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 	defer cancel()
 	fi, e := os.Lstat(legacy)
 	hasLegacy := e == nil && fi.Mode().IsRegular()
+	events := make(chan string)
+	var approval chan bool
+	waiting := false
 	commands := make(chan *menuCommand)
 	go readMenuCommands(ctx, in, commands)
 	tick := time.NewTicker(time.Second)
@@ -215,11 +218,37 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case viaProxy := <-a.updates:
+			if _, err := io.WriteString(out, "^C\n"); err != nil {
+				return
+			}
+			approval = make(chan bool, 1)
+			go a.runUpdate(ctx, viaProxy, events, approval)
+		case line := <-events:
+			waiting = line[1] == 'F'
+			if !waiting && line[1] != 'D' {
+				a.updating.Store(false)
+			}
+			if _, err := fmt.Fprintln(out, line); err != nil {
+				return
+			}
 		case c, ok := <-commands:
 			if !ok {
 				return
 			}
+			if c.op == 'V' || c.op == 'X' {
+				if waiting {
+					waiting = false
+					approval <- c.op == 'V'
+				}
+				continue
+			}
 			a.mu.Lock()
+			if c.op == 'U' {
+				_ = a.handle(ctx, Action{Op: "checkUpdate"})
+				a.mu.Unlock()
+				continue
+			}
 			var err error
 			// Native system settings are acknowledged independently of menu actions.
 			if c.op == 'y' || c.op == 'n' || c.op == 'a' {

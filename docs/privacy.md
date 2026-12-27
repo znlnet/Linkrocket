@@ -1,12 +1,14 @@
 # Linkrocket 的网络请求与隐私
 
-适用范围为 macOS 便携版 0.2.4。下文另列 Android 0.2.3 测试版及 iOS 共用代码的差异。检查日期为 2026-12-27。
+适用范围为 macOS 便携版 0.2.5。下文另列 Android 0.2.3 测试版及 iOS 共用代码的差异。检查日期为 2026-12-27。
 
 ## 数据会到哪里
 
 | 操作 | 接收方 | 说明 |
 | --- | --- | --- |
 | 启动并显示主窗口 | 本机控制器 | 界面资源随包提供。macOS 使用临时 WebKit 数据存储，界面连接到随机的回环端口。 |
+| 检查应用更新 | api.github.com | 用户点击后才请求 znlnet/Linkrocket 的最新发布信息。无 Cookie、GitHub 令牌、节点、订阅、日志或设备标识。 |
+| 下载新版本 | github.com 和 GitHub 发布文件服务 | 确认后下载匹配芯片的 ZIP，GitHub 能看到请求的版本、架构、出口 IP 及通用 User-Agent。 |
 | 添加和更新订阅 | 指定的 HTTPS 服务及其重定向目标 | 服务端可以看到请求路径、令牌、访问时间、来源 IP 和 User-Agent。下载器不使用本机代理转发订阅请求。定时刷新在后台运行，添加时可关闭。 |
 | 导入链接 | 本机 Hiddify 解析器 | 仅传入筛选过的 VLESS 链接。程序不自动拉取列表中的其他网址，不将订阅的路由、DNS 或入站配置交给转发器。 |
 | 测量延迟 | 当前来源的节点及解析域名的 DNS 服务 | TCP 测试会直接连接这些节点的地址和端口，节点可观察到访问来源。 |
@@ -14,6 +16,10 @@
 | 专用浏览器 | 浏览器自身和访问的网站 | 专用用户目录与主窗口独立。浏览器自身的网络行为不由 Linkrocket 完全控制。 |
 
 订阅服务可以选择重定向目标。0.2.3 在 HTTPS 重定向前删除 Referer，避免将上一个请求的完整路径和查询参数附到下一跳。目标 URL 本身仍由服务端指定。请只导入可信来源。相关代码见 [下载和解析](../portable/profile.go) 与 [Go HTTP 客户端](https://go.dev/src/net/http/client.go)。
+
+## 0.2.5 手动更新
+
+检查时若节点正在运行，更新请求使用本机代理并遵守当前分流。断开或暂停时从本机直连。只接受本仓库的正式发布标签、匹配的文件名和固定下载地址。只允许跳转至指定的 GitHub 发布资源主机，移除 Referer。下载在私有临时目录中进行，核对大小和 GitHub 提供的 SHA-256，保留 macOS 隔离标记。失败时清理未通过校验的文件。该校验能发现文件损坏，无法独立验证发布账号的身份或替代 Apple 公证。程序不会自动解压或运行下载内容。订阅定时刷新仍由各订阅的设置控制。
 
 ## 0.2.4 主动检测与暂停
 
@@ -37,7 +43,7 @@
 
 ## 其他入口
 
-Windows 便携版共用 Go 下载、解析和本地代理逻辑，配置保护使用 DPAPI。此次更新了 macOS 和 Android 安装包，旧 Windows 包不包含本次修改。
+Windows 便携版共用 Go 下载、解析和本地代理逻辑，配置保护使用 DPAPI。本次应用更新入口仅面向 macOS 便携版。
 
 独立的 Flutter 原生工程有不同的启动和网络路径。当前源码中 [分析偏好](../lib/core/analytics/analytics_controller.dart) 默认关闭，[Sentry DSN](../lib/core/model/environment.dart) 为空。原生工程保留用户触发的 [分享配置](../lib/features/profile/widget/profile_tile.dart)、[局域网向电视发送链接](../lib/features/profile/add/phone_import/send_to_tv.dart) 等代码。电视配对功能使用局域网 HTTP 传输链接。原生工程还有 [出口 IP 查询](../lib/features/proxy/data/proxy_repository.dart) 与 [订阅下载](../lib/features/profile/data/profile_parser.dart) 路径。出口查询可能联系订阅提供的地址或第三方服务。原生下载路径没有使用本次便携版的重定向处理。上述能力不代表所有界面都开放了相应入口。
 

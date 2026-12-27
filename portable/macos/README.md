@@ -1,6 +1,14 @@
-# Linkrocket 0.2.4 · macOS 通用测试版
+# Linkrocket 0.2.5 · macOS 测试版
 
-请先阅读 [安装和使用说明](使用说明.txt)。本次构建为 Apple 芯片和 Intel Mac 提供同一个应用。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.4 可以直接从菜单栏切换节点、智能分流和全局代理。
+请先阅读 [安装和使用说明](使用说明.txt)。本次先构建通用应用，再按 Apple 芯片和 Intel 分包。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.4 可以直接从菜单栏切换节点、智能分流和全局代理。
+
+## 发布与更新
+
+[Release Linkrocket for macOS](../../.github/workflows/release-macos.yml) 只在 znlnet/Linkrocket 的 linkrocket 分支执行。把 [VERSION](VERSION) 改为递增的三段数字版本并推送，即触发发布。也可从 [Actions](https://github.com/znlnet/Linkrocket/actions/workflows/release-macos.yml) 手动运行。公开 Fork 首次运行前可能需要仓库管理员启用 Actions。
+
+Linux 生成离线 Flutter 界面并运行界面测试。macOS 运行更新测试，构建、临时签名、解压并核对每个架构的程序。最后的发布任务只取两个 ZIP 和 SHA256SUMS.txt，复核摘要和分支头，再以当前提交创建 linkrocket-v 加版本号的正式标签。已有标签不会被替换。无需个人令牌或 Apple 私钥。调试构建工作流独立保留。
+
+0.2.4 及更早版本首次需访问 [Releases](https://github.com/znlnet/Linkrocket/releases) 下载。新版在设置和菜单中提供「检查更新」。发现新版本时先确认下载，完成后在访达选中 ZIP。完全退出旧版后手动解压、替换。可对照 SHA256SUMS.txt 检查下载的文件。
 
 ## 0.2.4 连接诊断
 
@@ -60,7 +68,7 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.4-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.5-macOS-Universal.zip
 ```
 
 本次 Apple 芯片 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均检查了可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要。共享逻辑在 Linux 上执行测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
@@ -89,7 +97,7 @@ lsof -nP -iTCP:17890 -sTCP:LISTEN
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.4-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.5-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

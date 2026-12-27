@@ -19,6 +19,9 @@ type Action struct {
 	Value                   bool
 }
 type App struct {
+	macVersion   string
+	updates      chan bool
+	updating     atomic.Bool
 	systemProxy  string
 	hold         bool
 	standby      *Engine
@@ -57,6 +60,9 @@ func (a *App) status() object {
 		mode = "held"
 	}
 	s := object{"systemProxy": mode, "profiles": items, "smart": a.c.Smart, "theme": a.c.Theme, "source": a.c.Source, "tag": a.c.Tag, "port": proxyAddr, "running": a.run != nil}
+	if a.updates != nil {
+		s["macVersion"] = a.macVersion
+	}
 	if a.run != nil {
 		s["since"] = a.run.start.UnixMilli()
 		s["upload"] = a.run.up.Load()
@@ -83,6 +89,16 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		}
 	}
 	if r.Op == "activity" || r.Op == "state" {
+		return nil
+	}
+	if r.Op == "checkUpdate" {
+		if a.updates == nil {
+			return errors.New("此版本暂不支持检查更新")
+		}
+		if !a.updating.CompareAndSwap(false, true) {
+			return errors.New("正在检查或下载更新，请稍候。")
+		}
+		a.updates <- a.run != nil
 		return nil
 	}
 	if r.Op == "stop" {

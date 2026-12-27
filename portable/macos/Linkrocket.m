@@ -122,10 +122,14 @@ static NSMenu *submenu(NSMenu *bar,NSString *title) {
     [item setSubmenu:menu];
     return menu;
 }
-static void installMenu(void) {
+static NSMenuItem *updateItem, *appUpdateItem;
+static BOOL updating;
+static void installMenu(id host) {
     NSMenu *bar=[NSMenu new];
     NSMenu *main=submenu(bar,@"Linkrocket");
     [main addItemWithTitle:@"关于 Linkrocket" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    appUpdateItem=[main addItemWithTitle:@"检查更新…" action:@selector(checkUpdate:) keyEquivalent:@""];
+    [appUpdateItem setTarget:host];
     [main addItem:[NSMenuItem separatorItem]];
     [main addItemWithTitle:@"隐藏 Linkrocket" action:@selector(hide:) keyEquivalent:@"h"];
     [main addItemWithTitle:@"退出 Linkrocket" action:@selector(terminate:) keyEquivalent:@"q"];
@@ -215,6 +219,7 @@ static void updateStatus(void) {
     [modeItem setTitle:ready ? ((menuFlags & Smart) ? @"代理模式 · 智能分流" : @"代理模式 · 全局代理") : @"代理模式"];
     [restoreItem setHidden:!ready || !(menuFlags & Legacy)];
     [restoreItem setEnabled:!pending];
+    [updateItem setEnabled:ready && !updating];
     NSStatusBarButton *button=[statusItem button];
     [button setToolTip:state];
     [button setImage:rocketImage(running)];
@@ -253,6 +258,7 @@ static void installStatusItem(id host) {
     browserItem=entry(menu,@"打开代理浏览器",@selector(openBrowser:),host);
     restoreItem=entry(menu,@"从旧版恢复配置…",@selector(restoreLegacy:),host);
     [menu addItem:[NSMenuItem separatorItem]];
+    updateItem=entry(menu,@"检查更新…",@selector(checkUpdate:),host);
     entry(menu,@"退出 Linkrocket",@selector(terminate:),app);
     [statusItem setMenu:menu];
     [menu release];
@@ -266,6 +272,30 @@ static void sendCommand(const void *bytes, size_t length) {
     if (sent!=(ssize_t)length) {fail(@"无法与本机服务通信，请重新打开 Linkrocket。");return;}
     pending=YES;
     updateStatus();
+}
+
+// Updates have a separate acknowledgement so downloading never locks the proxy controls.
+static void updateCommand(char command) {
+    if (quitting || !endpoint) return;
+    ssize_t sent;
+    do {sent=write(controlFD,&command,1);} while (sent<0 && errno==EINTR);
+    if (sent!=1) fail(@"无法与本机服务通信，请重新打开 Linkrocket。");
+}
+static void updateLine(void) {
+    char code=line[1];
+    if (!code) return;
+    updating=(code=='C' || code=='D' || code=='F');
+    NSString *label=code=='D' ? @"正在下载并校验…" : updating ? @"正在检查更新…" : @"检查更新…";
+    [updateItem setTitle:label];
+    [appUpdateItem setTitle:label];
+    updateStatus();
+    NSString *detail=[NSString stringWithUTF8String:line+2];
+    if (code=='F') {
+        BOOL accept=agree(@"发现新版本",detail,@"下载并校验");
+        updateCommand(accept ? 'V' : 'X');
+    } else if (code=='E') messageBox(@"更新未完成",detail);
+    else if (code=='I') messageBox(@"检查更新",detail);
+    else if (code=='S') messageBox(@"已通过 SHA-256 校验",detail);
 }
 
 // Stage the whole list before replacement, including when pipe reads split
@@ -316,6 +346,7 @@ static void handleLine(void) {
         [view loadRequest:[NSURLRequest requestWithURL:endpoint]];
         return;
     }
+    if (line[0]=='^') {updateLine();return;}
     if (line[0] && strchr("#:>.",line[0])) {nodeLine();return;}
     if (!line[0] || !strchr("@=+-",line[0])) return;
     char *end=NULL;
@@ -391,6 +422,9 @@ static void handleLine(void) {
     if (changing || pending || menuFlags<0) return;
     setSystemProxy(NO);
     updateStatus();
+}
+- (void)checkUpdate:(id)sender {
+    if (!updating && menuFlags>=0) updateCommand('U');
 }
 - (void)openBrowser:(id)sender {sendCommand("B",1);}
 - (void)chooseMode:(NSMenuItem*)sender {
@@ -502,8 +536,8 @@ int main(void) {
         signal(SIGPIPE,SIG_IGN);
         app=[NSApplication sharedApplication];
         [app setActivationPolicy:0];
-        installMenu();
         RocketHost *host=[RocketHost new];
+        installMenu(host);
         [app setDelegate:host];
         [app run];
         stopController();

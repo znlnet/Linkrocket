@@ -263,14 +263,13 @@ class _NetworkPanelState extends State<NetworkPanel> {
                           Flexible(
                             flex: 3,
                             fit: FlexFit.tight,
-                            child: Text(
+                            child: _label(
                               blocked
                                   ? '已拦截'
                                   : via.isEmpty
                                   ? '直连'
                                   : '节点 · $via',
                               textAlign: TextAlign.end,
-                              overflow: TextOverflow.ellipsis,
                               maxLines: 2,
                               style: face(13, semi, color),
                             ),
@@ -338,10 +337,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
                                   const DropdownMenuItem(value: 'direct', child: Text('直连')),
                                   if (!widget.mobile)
                                     for (final node in widget.nodes)
-                                      DropdownMenuItem(
-                                        value: node.id,
-                                        child: Text('${node.name} · ${node.caption}', overflow: TextOverflow.ellipsis),
-                                      ),
+                                      DropdownMenuItem(value: node.id, child: _label('${node.name} · ${node.caption}')),
                                 ],
                               ),
                             ),
