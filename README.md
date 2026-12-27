@@ -2,12 +2,16 @@
 
 2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
+## 桌面便携版 0.2.1
+
+修复了部分 VLESS WebSocket 链接和订阅导入失败的问题。macOS 与 Windows 便携版通过 Hiddify 的独立输出文件接收配置，避免日志干扰 JSON 解析。原有节点及配置目录保持不变。
+
 ## 获取源码
 
 本分支基于 Hiddify App v5.9.15 开发。使用免费、非商业测试场景。请同时检出根目录的两个子模块，分别提供 Hiddify Core v5.9.15 的许可和启动器，以及固定版本的 circle_flags。测试安装包、个人配置、开发密钥和编译生成物不随源码提交。
 
 ```sh
-git clone https://github.com/znlnet/Linkrocket.git
+git clone --branch linkrocket https://github.com/znlnet/Linkrocket.git
 cd Linkrocket
 git submodule update --init hiddify-core third_party/circle_flags
 ```

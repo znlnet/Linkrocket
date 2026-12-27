@@ -1,6 +1,6 @@
-# Linkrocket 0.2.0 · macOS 通用测试版
+# Linkrocket 0.2.1 · macOS 通用测试版
 
-请先阅读 [安装和使用说明](使用说明.txt)。本次构建为 Apple 芯片和 Intel Mac 提供同一个应用。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。本次分享的 ZIP 包为 139,841,859 字节，SHA-256 为 `3f4453791072fe3d1824e6bed54d914d96ffdc6002a0d8a982b2eecac17ef20f`。
+请先阅读 [安装和使用说明](使用说明.txt)。本次构建为 Apple 芯片和 Intel Mac 提供同一个应用。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.1 修复了导入 WebSocket 节点时，解析器的日志与配置混在一起导致的失败。
 
 ## 组成
 
@@ -39,10 +39,10 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.0-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.1-macOS-Universal.zip
 ```
 
-本次 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均已通过双架构、可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要检查。Go 对两种 Darwin 目标的 vet 检查、测试程序交叉编译已通过。共享逻辑在 Linux 上通过 6 项测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
+本次 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均已通过双架构、可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要检查。Go 对两种 Darwin 目标的 vet 检查、测试程序交叉编译已通过。共享逻辑在 Linux 上通过 7 项测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
 
 **签名限制**　本次使用 ad hoc 临时签名，未使用 Apple Developer ID，也未公证。rcodesign verify 对临时签名报告缺少 CMS 内容。随包脚本只检查摘要、程序结构和资源，不能确认 Apple 系统信任。Mac 上可使用下面的系统命令分别检查签名和启动策略。若系统阻止打开，请保留提示，不要关闭系统防护。
 
@@ -61,14 +61,14 @@ spctl --assess --type execute --verbose=4 /Applications/Linkrocket.app
 lsof -nP -iTCP:17890 -sTCP:LISTEN
 ```
 
-真机启动、Apple 系统验签、钥匙串授权、实际联网和第三方订阅均尚未验证。公开分发前请阅读项目根目录的许可说明。
+真机启动、Apple 系统验签、钥匙串授权和真实代理出口尚未验证。公开分发前请阅读项目根目录的许可说明。
 
 ## 按芯片拆包
 
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.0-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.1-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

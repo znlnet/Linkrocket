@@ -48,7 +48,7 @@ files={
     'licenses/Noto-CJK.txt':Path('/usr/share/doc/fonts-noto-cjk/copyright').read_bytes(),
     'licenses/Roboto.txt':(flutter/'bin/cache/artifacts/material_fonts/Roboto_LICENSE.txt').read_bytes(),
     'licenses/MaterialIcons.txt':(flutter/'bin/cache/artifacts/material_fonts/MaterialIcons_LICENSE.txt').read_bytes(),
-    'licenses/Sources.txt':('Linkrocket 0.2 development snapshot, corresponding source in Linkrocket-0.2-Source.zip\n'
+    'licenses/Sources.txt':('Linkrocket 0.2.1 development snapshot, corresponding source in https://github.com/znlnet/Linkrocket/tree/linkrocket\n'
     'https://github.com/hiddify/hiddify-app/tree/v5.9.15\n'
     'https://github.com/hiddify/hiddify-core/tree/v5.9.15\n'
     'https://github.com/XTLS/Xray-core/tree/v26.12.22\n'
@@ -69,7 +69,7 @@ for name in ('HiddifyCore.exe','hiddify-core.dll','libcronet.dll','xray.exe'):
     if files['core/'+name][:2]!=b'MZ':
         raise ValueError(name)
 files['SHA256SUMS.txt']=''.join(digest(data)+'  '+n+'\n' for n,data in sorted(files.items())).encode()
-target=out/'Linkrocket-0.2-Windows-x64.zip'
+target=out/'Linkrocket-0.2.1-Windows-x64.zip'
 with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
     for n,data in sorted(files.items()):
         z.writestr('Linkrocket/'+n,data)

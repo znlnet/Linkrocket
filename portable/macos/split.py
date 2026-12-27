@@ -51,7 +51,7 @@ def build(z,dest,architecture):
             subprocess.run(['codesign','--verify','--strict','--deep',app],check=True)
         else:
             subprocess.run(['rcodesign','sign',app],check=True)
-        filename='Linkrocket-0.2.0-macOS-'+architecture+'.zip'
+        filename='Linkrocket-0.2.1-macOS-'+architecture+'.zip'
         tentative=Path(temp)/filename
         with zipfile.ZipFile(tentative,'x',zipfile.ZIP_DEFLATED,compresslevel=9) as part:
             for path in sorted(app.rglob('*')):

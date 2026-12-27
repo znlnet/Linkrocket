@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -259,16 +258,23 @@ func (t Tools) parse(ctx context.Context, data []byte, remote bool) ([]Node, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, t.Parser, "parse", "--xray", "nodes.txt")
+	// The core can write log messages (e.g. a WebSocket deprecation
+	// warning) to stdout alongside the JSON. Use its dedicated output
+	// channel and pre-create the file privately before the core opens it.
+	result := filepath.Join(dir, "outbounds.json")
+	if err := os.WriteFile(result, nil, 0600); err != nil {
+		return nil, errors.New("无法创建临时配置文件，请检查磁盘和账户权限")
+	}
+	cmd := exec.CommandContext(ctx, t.Parser, "parse", "--xray", "--output", "outbounds.json", "nodes.txt")
 	cmd.Dir = dir
 	prepare(cmd)
-	out, err := cmd.Output()
-	if err != nil {
+	if err := cmd.Run(); err != nil {
 		return nil, errors.New("Hiddify 解析失败，请检查链接和组件")
 	}
+	out, err := os.ReadFile(result)
 	var doc struct{ Outbounds []json.RawMessage }
-	if json.Unmarshal(bytes.TrimSpace(out), &doc) != nil {
-		return nil, invalid
+	if err != nil || json.Unmarshal(out, &doc) != nil {
+		return nil, errors.New("无法读取 Hiddify 返回的节点配置")
 	}
 	var nodes []Node
 	used := map[string]bool{}

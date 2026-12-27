@@ -1,4 +1,4 @@
-# Linkrocket 0.2 Windows x64 便携版
+# Linkrocket 0.2.1 Windows x64 便携版
 
 macOS 双架构应用的构建和测试说明见 [macOS](macos/README.md)。下面介绍 Windows 版。
 
@@ -33,7 +33,7 @@ python3 portable/package.py
 
 端到端测试启动回环 VLESS 服务端，使用固定 HTTP 响应终止请求。客户端分别通过 HTTP、SOCKS5 访问保留域名 check.invalid 并检查服务端响应，测试不依赖第三方代理。另有导入、收藏、更新失败、同源检查及端口冲突测试。Windows 专属测试用于验证 DPAPI 存取。测试程序已交叉编译，Windows 专属测试没有执行。
 
-本次已在 Linux 通过 5 项 Go 测试及并发检查。在 Chromium 中从空列表开始，验证了链接导入、本机代理启动、深色与全局模式、停止和关闭窗口。未验证 Windows 实机、真实海外出口、实际订阅商兼容性和系统级 VPN。跨平台的 Flutter 原生构建使用上级目录中的独立流程。
+本次已在 Linux 通过 7 项 Go 测试及并发检查。在 Chromium 中从空列表开始，验证了链接导入、本机代理启动、深色与全局模式、停止和关闭窗口。未验证 Windows 实机、真实海外出口、实际订阅商兼容性和系统级 VPN。跨平台的 Flutter 原生构建使用上级目录中的独立流程。
 
 ## 上游
 

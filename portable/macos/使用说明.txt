@@ -1,4 +1,4 @@
-Linkrocket 0.2.0  ·  macOS 通用测试版
+Linkrocket 0.2.1  ·  macOS 通用测试版
 2026-12-27  ·  适用 macOS 14 及以上版本，Apple 芯片与 Intel 双架构
 
 安装与测试

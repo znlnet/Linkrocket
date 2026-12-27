@@ -136,6 +136,46 @@ func TestImportAndState(t *testing.T) {
 		t.Fatal("removed wrong source")
 	}
 }
+func TestWebSocketImport(t *testing.T) {
+	a := testApp(t)
+	// Xray emits deprecation warnings on stdout while parsing WebSocket.
+	ws := "vless://" + uuid + "@edge.example.com:443?type=ws&security=tls&host=ws.example.com&sni=ws.example.com&alpn=h2%2Chttp%2F1.1&fp=chrome&path=%2Fws#Example"
+	for _, tc := range []struct {
+		name, input string
+		remote      bool
+		count       int
+	}{
+		{"manual", ws, false, 1},
+		{"subscription", base64.StdEncoding.EncodeToString([]byte(ws)), true, 1},
+		{"mixed", ws + "\r\n" + testLink("127.0.0.1:44443", "Extra"), true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes, err := a.t.parse(context.Background(), []byte(tc.input), tc.remote)
+			if err != nil || len(nodes) != tc.count {
+				t.Fatalf("import got %d nodes, err %v", len(nodes), err)
+			}
+			var outbound struct {
+				StreamSettings struct {
+					Network, Security string
+					WSSettings        struct{ Host, Path string }
+					TLSSettings       struct{ ServerName string }
+				}
+			}
+			if err := json.Unmarshal(nodes[0].Raw, &outbound); err != nil {
+				t.Fatal(err)
+			}
+			s := outbound.StreamSettings
+			if s.Network != "ws" || s.Security != "tls" || s.WSSettings.Host != "ws.example.com" ||
+				s.WSSettings.Path != "/ws" || s.TLSSettings.ServerName != "ws.example.com" || nodes[0].Name != "Example" {
+				t.Error("WebSocket or TLS parameters changed")
+			}
+			if files, err := os.ReadDir(a.t.Dir); err != nil || len(files) != 0 {
+				t.Fatal("import files were not cleaned up")
+			}
+		})
+	}
+}
+
 func TestLocalAccess(t *testing.T) {
 	a := testApp(t)
 	h := a.handler("127.0.0.1:11111", "only-test", nil)
