@@ -8,8 +8,7 @@ import (
 	"errors"
 )
 
-// macOS keeps the random profile key in the login keychain. The nonce is
-// generated and prefixed by the standard library on each individual save.
+// The standard library generates and prefixes a new nonce on every save.
 func profileCipher(key []byte) (cipher.AEAD, error) {
 	if len(key) != 32 {
 		return nil, errors.New("profile key unavailable")

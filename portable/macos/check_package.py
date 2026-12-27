@@ -33,6 +33,10 @@ def verify_image(name, payload, info, manifest, architecture):
             if cmd==0x32:check(struct.unpack_from('<I',code,pos+12)[0]<=0xe0000,name+' minimum OS')
             pos+=size
         if name=='MacOS/Linkrocket':
+            image=bytes(code)
+            for symbol in (b'_OBJC_CLASS_$_NSStatusBar',b'statusItemWithLength:',b'windowShouldClose:',b'restoreLegacy:',b'toggleProxy:'):
+                check(symbol in image,name+' menu entry missing '+symbol.decode())
+            check(b'SecKeychainAddGenericPassword' not in image,name+' unexpectedly writes to Keychain')
             for f in ('AppKit','WebKit','Security'):
                 check(any(p.endswith('/'+f) for p in libraries),name+' missing '+f)
         if name=='Frameworks/hiddify-core.dylib':
@@ -74,7 +78,7 @@ def verify(path, architecture='universal'):
         check(all(not Path(n).is_absolute() and '..' not in Path(n).parts for n in z.namelist()),'unsafe paths')
         info=z.read(prefix+'Info.plist')
         p=plistlib.loads(info)
-        check(p['CFBundleIdentifier']=='dev.linkrocket.portable' and p['CFBundleShortVersionString']=='0.2.1' and p['CFBundleExecutable']=='Linkrocket' and p['LSMinimumSystemVersion']=='14.0','app metadata')
+        check(p['CFBundleIdentifier']=='dev.linkrocket.portable' and p['CFBundleShortVersionString']=='0.2.2' and p['CFBundleExecutable']=='Linkrocket' and p['LSMinimumSystemVersion']=='14.0','app metadata')
         manifest=z.read(prefix+'_CodeSignature/CodeResources')
         sealed=plistlib.loads(manifest)['files2']
         check({'Resources/Linkrocket.icns','Resources/geoip.dat','Resources/geosite.dat','Resources/licenses/Hiddify-App.md','Resources/licenses/Hiddify-Core.md','Resources/licenses/Xray-Core.txt'}<=set(sealed),'resources')

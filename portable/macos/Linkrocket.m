@@ -1,4 +1,4 @@
-// Linkrocket desktop host. Cocoa owns the window, Keychain and the controller lifetime.
+// Linkrocket desktop host. Cocoa owns the window, status item and controller lifetime.
 #ifdef LINKROCKET_CROSS
 #include "bindings.h"
 #else
@@ -30,22 +30,18 @@ static char line[4096];
 static size_t lineLength;
 static unsigned ticks;
 
-static int keychain(unsigned char key[32]) {
+static int readLegacyKey(unsigned char key[32]) {
     const char service[] = "dev.linkrocket.portable.profiles";
     const char account[] = "Linkrocket";
     uint32_t n = 0;
     void *contents = NULL;
     int status = SecKeychainFindGenericPassword(NULL,sizeof(service)-1,service,
         sizeof(account)-1,account,&n,&contents,NULL);
-    if (!status) {
-        if (n == 32 && contents) memcpy(key,contents,32);
-        SecKeychainItemFreeContent(NULL,contents);
-        return n == 32 && contents != NULL;
-    }
-    if (status != -25300) return 0; // errSecItemNotFound is the only create case
-    arc4random_buf(key,32);
-    return SecKeychainAddGenericPassword(NULL,sizeof(service)-1,service,
-        sizeof(account)-1,account,32,key,NULL) == 0;
+    if (status) return status;
+    BOOL valid=(n==32 && contents!=NULL);
+    if (valid) memcpy(key,contents,32);
+    SecKeychainItemFreeContent(NULL,contents);
+    return valid ? 0 : -1;
 }
 
 static void closeFD(int *fd) {
@@ -73,7 +69,7 @@ static void stopController(void) {
     controller=-1;
 }
 
-static BOOL startController(unsigned char key[32]) {
+static BOOL startController(void) {
     NSString *path = [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"Contents/Helpers/controller"];
     const char *binary=[path fileSystemRepresentation];
     int input[2],output[2];
@@ -103,7 +99,7 @@ static BOOL startController(unsigned char key[32]) {
     if (status) {close(input[1]); close(output[0]); controller=-1; return NO;}
     controlFD=input[1];
     outputFD=output[0];
-    return fcntl(outputFD,F_SETFL,O_NONBLOCK) != -1 && write(controlFD,key,32)==32;
+    return fcntl(outputFD,F_SETFL,O_NONBLOCK) != -1;
 }
 
 static void fail(NSString *message) {
@@ -140,13 +136,154 @@ static void installMenu(void) {
     [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
     NSMenu *win=submenu(bar,@"窗口");
     [win addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-    [win addItemWithTitle:@"关闭窗口并停止代理" action:@selector(performClose:) keyEquivalent:@"w"];
+    [win addItemWithTitle:@"隐藏主窗口" action:@selector(performClose:) keyEquivalent:@"w"];
     [app setMainMenu:bar];
 }
 
-@interface RocketHost:NSObject<NSApplicationDelegate,WKNavigationDelegate>
+static NSStatusItem *statusItem;
+static NSMenuItem *summaryItem, *toggleItem, *browserItem, *restoreItem;
+static BOOL pending;
+static int menuFlags = -1;
+enum { Running = 1, Selected = 2, Legacy = 4, Smart = 8 };
+
+static void messageBox(NSString *title, NSString *detail) {
+    [app activateIgnoringOtherApps:YES];
+    NSAlert *alert=[NSAlert new];
+    [alert setMessageText:title];
+    [alert setInformativeText:detail];
+    [alert runModal];
+    [alert release];
+}
+
+static void updateStatus(void) {
+    BOOL ready=menuFlags>=0;
+    BOOL running=ready && (menuFlags & Running);
+    BOOL selected=ready && (menuFlags & Selected);
+    NSString *state=@"Linkrocket · 正在启动";
+    if (ready) {
+        state=running ? ((menuFlags & Smart) ? @"本机代理运行中 · 智能分流" : @"本机代理运行中 · 全局代理")
+                      : @"Linkrocket · 本机代理已停止";
+    }
+    if (pending) state=@"Linkrocket · 正在处理…";
+    [summaryItem setTitle:state];
+    [toggleItem setTitle:running ? @"停止本机代理" : (selected ? @"启动本机代理" : @"打开窗口添加节点…")];
+    [toggleItem setEnabled:ready && !pending];
+    [browserItem setEnabled:running && !pending];
+    [restoreItem setHidden:!ready || !(menuFlags & Legacy)];
+    [restoreItem setEnabled:!pending];
+    NSStatusBarButton *button=[statusItem button];
+    [button setToolTip:state];
+    NSImage *image=[NSImage imageWithSystemSymbolName:running ? @"paperplane.fill" : @"paperplane"
+                           accessibilityDescription:running ? @"Linkrocket 本机代理运行中" : @"Linkrocket 本机代理已停止"];
+    if (image) {
+        [image setTemplate:YES];
+        [button setImage:image];
+    } else {
+        [button setTitle:running ? @"●" : @"LR"];
+    }
+}
+
+static NSMenuItem *entry(NSMenu *menu, NSString *title, SEL action, id target) {
+    NSMenuItem *item=[menu addItemWithTitle:title action:action keyEquivalent:@""];
+    [item setTarget:target];
+    return item;
+}
+
+static void installStatusItem(id host) {
+    statusItem=[[[NSStatusBar systemStatusBar] statusItemWithLength:26.0] retain];
+    NSMenu *menu=[[NSMenu alloc] initWithTitle:@"Linkrocket"];
+    [menu setAutoenablesItems:NO];
+    summaryItem=entry(menu,@"Linkrocket",NULL,nil);
+    [summaryItem setEnabled:NO];
+    [menu addItem:[NSMenuItem separatorItem]];
+    entry(menu,@"显示主窗口",@selector(showWindow:),host);
+    toggleItem=entry(menu,@"启动本机代理",@selector(toggleProxy:),host);
+    browserItem=entry(menu,@"打开代理浏览器",@selector(openBrowser:),host);
+    restoreItem=entry(menu,@"从旧版恢复配置…",@selector(restoreLegacy:),host);
+    [menu addItem:[NSMenuItem separatorItem]];
+    entry(menu,@"退出 Linkrocket",@selector(terminate:),app);
+    [statusItem setMenu:menu];
+    [menu release];
+    updateStatus();
+}
+
+static void sendCommand(const void *bytes, size_t length) {
+    if (pending || quitting || !endpoint) return;
+    ssize_t sent;
+    do { sent=write(controlFD,bytes,length); } while (sent<0 && errno==EINTR);
+    if (sent!=(ssize_t)length) {fail(@"无法与本机服务通信，请重新打开 Linkrocket。");return;}
+    pending=YES;
+    updateStatus();
+}
+
+// The first line starts the web UI. Later lines only convey menu flags
+// and fixed messages. Reads can contain multiple lines or a partial line.
+static void handleLine(void) {
+    if (line[0]=='!') {fail([NSString stringWithUTF8String:line+1]);return;}
+    if (!endpoint) {
+        NSURL *url=[NSURL URLWithString:[NSString stringWithUTF8String:line]];
+        if (![[url scheme] isEqualToString:@"http"] || ![[url host] isEqualToString:@"127.0.0.1"] || ![url port]) {
+            fail(@"本地界面地址无效。");return;
+        }
+        endpoint=[url retain];
+        [view loadRequest:[NSURLRequest requestWithURL:endpoint]];
+        return;
+    }
+    if (!line[0] || !strchr("@=+-",line[0])) return;
+    char *end=NULL;
+    long value=strtol(line+1,&end,10);
+    if (end==line+1 || value<0 || value>15 || (*end && *end!=' ')) return;
+    menuFlags=(int)value;
+    if (line[0]!='@') pending=NO;
+    updateStatus();
+    if ((line[0]=='-' || line[0]=='+') && *end==' ') {
+        messageBox(line[0]=='-' ? @"操作未完成" : @"Linkrocket",[NSString stringWithUTF8String:end+1]);
+    }
+}
+
+@interface RocketHost:NSObject<NSApplicationDelegate,WKNavigationDelegate,NSWindowDelegate>
 @end
 @implementation RocketHost
+- (void)showWindow:(id)sender {
+    [app activateIgnoringOtherApps:YES];
+    if ([window isMiniaturized]) [window deminiaturize:nil];
+    [window makeKeyAndOrderFront:nil];
+}
+- (BOOL)applicationShouldHandleReopen:(NSApplication*)sender hasVisibleWindows:(BOOL)visible {
+    [self showWindow:nil];
+    return NO;
+}
+- (BOOL)windowShouldClose:(NSWindow*)sender {
+    if (quitting) return YES;
+    [sender orderOut:nil];
+    return NO;
+}
+- (void)toggleProxy:(id)sender {
+    if (menuFlags<0 || pending) return;
+    if (menuFlags & Running) sendCommand("D",1);
+    else if (menuFlags & Selected) sendCommand("C",1);
+    else [self showWindow:nil];
+}
+- (void)openBrowser:(id)sender {sendCommand("B",1);}
+- (void)restoreLegacy:(id)sender {
+    if (pending || menuFlags<0 || !(menuFlags & Legacy)) return;
+    [self showWindow:nil];
+    NSAlert *alert=[NSAlert new];
+    [alert setMessageText:@"从旧版恢复配置？"];
+    [alert setInformativeText:@"仅此次恢复需要读取旧密钥，macOS 可能要求登录钥匙串密码。恢复的节点会合并到本机配置，密钥保存在当前用户目录。原文件保持不变。也可以取消并重新导入订阅。"];
+    [alert addButtonWithTitle:@"取消"];
+    [alert addButtonWithTitle:@"恢复配置"];
+    NSInteger choice=[alert runModal];
+    [alert release];
+    if (choice!=1001 || quitting) return; // NSAlertSecondButtonReturn
+    unsigned char command[33]={'R'};
+    int result=readLegacyKey(command+1);
+    if (result==0) sendCommand(command,sizeof(command));
+    memset_s(command,sizeof(command),0,sizeof(command));
+    if (result && result!=-128 && result!=-25293) {
+        messageBox(@"未能读取旧密钥",@"旧版配置仍然保留。你也可以直接重新添加订阅。");
+    }
+}
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
     NSRect screen=[[NSScreen mainScreen] visibleFrame];
     double width=screen.size.width-60, height=screen.size.height-70;
@@ -155,6 +292,7 @@ static void installMenu(void) {
     // Titled, closable, miniaturizable and resizable, with a buffered backing store.
     window=[[NSWindow alloc] initWithContentRect:frame styleMask:15 backing:2 defer:NO];
     [window setReleasedWhenClosed:NO];
+    [window setDelegate:self];
     [window setTitle:@"Linkrocket"];
     [window setContentMinSize:NSMakeSize(400,530)];
     WKWebViewConfiguration *configuration=[WKWebViewConfiguration new];
@@ -165,34 +303,27 @@ static void installMenu(void) {
     [window center];
     [window makeKeyAndOrderFront:nil];
     [app activateIgnoringOtherApps:YES];
-    unsigned char key[32]={0};
-    int found=keychain(key);
-    BOOL started=found && startController(key);
-    memset_s(key,32,0,32);
-    if (!found) {fail(@"无法读取登录钥匙串，请解锁后重新打开 Linkrocket。");return;}
-    if (!started) {fail(@"无法启动本机服务，请确认应用包完整。");return;}
+    installStatusItem(self);
+    if (!startController()) {fail(@"无法启动本机服务，请确认应用包完整。");return;}
     monitor=[NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(poll:) userInfo:nil repeats:YES];
 }
 - (void)poll:(NSTimer*)t {
     if (quitting) return;
-    if (!endpoint) {
-        ssize_t n=read(outputFD,line+lineLength,sizeof(line)-lineLength-1);
-        if (n>0) {
-            lineLength+=(size_t)n;
-            char *end=strchr(line,'\n');
-            if (end) {
-                *end=0;
-                if (line[0]=='!') {fail([NSString stringWithUTF8String:line+1]);return;}
-                NSURL *url=[NSURL URLWithString:[NSString stringWithUTF8String:line]];
-                if (![[url scheme] isEqualToString:@"http"] || ![[url host] isEqualToString:@"127.0.0.1"] || ![url port]) {
-                    fail(@"本地界面地址无效。");return;
-                }
-                endpoint=[url retain];
-                [view loadRequest:[NSURLRequest requestWithURL:endpoint]];
-            }
+    char batch[4096];
+    ssize_t n=read(outputFD,batch,sizeof(batch));
+    if (n<0 && errno!=EAGAIN && errno!=EINTR) {fail(@"无法读取本机服务状态。");return;}
+    for (ssize_t i=0;i<n;i++) {
+        if (batch[i]=='\n') {
+            line[lineLength]=0;
+            lineLength=0;
+            handleLine();
+            if (quitting) return;
+        } else {
+            if (lineLength>=sizeof(line)-1) {fail(@"本机服务返回了无效状态。");return;}
+            line[lineLength++]=batch[i];
         }
-        if (++ticks>160 && !endpoint) {fail(@"本机服务启动超时，请重新打开 Linkrocket。");return;}
     }
+    if (!endpoint && ++ticks>160) {fail(@"本机服务启动超时，请重新打开 Linkrocket。");return;}
     if (controller>0 && waitpid(controller,NULL,WNOHANG)==controller) {
         kill(-controller,SIGTERM); controller=-1;
         fail(@"本机服务已停止，请重新打开 Linkrocket。");
@@ -211,7 +342,7 @@ static void installMenu(void) {
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)sender {
     if (!quitting && endpoint) [sender loadRequest:[NSURLRequest requestWithURL:endpoint]];
 }
-- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {return YES;}
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {return NO;}
 - (void)applicationWillTerminate:(NSNotification*)notification {quitting=YES; stopController();}
 @end
 

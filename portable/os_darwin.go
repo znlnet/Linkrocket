@@ -1,9 +1,9 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,13 +31,22 @@ func platform() (Tools, error) {
 	if err != nil || syscall.Flock(int(profileLock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return t, errors.New("已有 Linkrocket 窗口，或配置目录不可用")
 	}
-	// Hand-off through an anonymous pipe only. No keys in arguments or environment.
-	if _, err = io.ReadFull(os.Stdin, profileKey[:]); err != nil {
-		return t, errors.New("无法从主窗口读取配置密钥")
+	// Keep the shared session lock and old profiles.dat in their original
+	// location. The local store never opens the legacy file on launch.
+	legacy := filepath.Join(dir, "profiles.dat")
+	dir = filepath.Join(dir, "Local")
+	profileKey, err = localProfileKey(dir)
+	if err != nil {
+		return t, errors.New("无法安全打开本机密钥，请检查 Local 目录权限和配置备份")
 	}
 	done := make(chan struct{})
 	windowClosed = done
-	go func() { io.Copy(io.Discard, os.Stdin); close(done) }()
+	startMenu = func(ctx context.Context, a *App) {
+		go func() {
+			defer close(done)
+			a.serveMacMenu(ctx, os.Stdin, os.Stdout, legacy)
+		}()
+	}
 	helpers := filepath.Dir(exe)
 	return Tools{dir, filepath.Join(helpers, "parser"), filepath.Join(helpers, "xray"), filepath.Join(filepath.Dir(helpers), "Resources")}, nil
 }
@@ -62,7 +71,7 @@ func openProxyBrowser(dir string) error {
 			if st, err := os.Stat(binary); err != nil || !st.Mode().IsRegular() {
 				continue
 			}
-			cmd := exec.Command(binary, "--user-data-dir="+filepath.Join(dir, "Browser"), "--no-first-run", "--no-default-browser-check", "--proxy-server=http://"+proxyAddr, "--new-window", "about:blank")
+			cmd := exec.Command(binary, "--user-data-dir="+filepath.Join(filepath.Dir(dir), "Browser"), "--no-first-run", "--no-default-browser-check", "--proxy-server=http://"+proxyAddr, "--new-window", "about:blank")
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			if err := cmd.Start(); err == nil {
 				go cmd.Wait()

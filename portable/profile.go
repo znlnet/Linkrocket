@@ -40,6 +40,7 @@ type Config struct {
 	Smart              bool
 	Theme, Source, Tag string
 	Profiles           []Profile
+	LegacyRestored     bool `json:",omitempty"`
 }
 type Tools struct{ Dir, Parser, Engine, Assets string }
 

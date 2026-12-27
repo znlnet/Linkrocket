@@ -17,6 +17,7 @@ var ui []byte
 
 // The macOS window owns a private pipe. Other platforms use browser heartbeats.
 var windowClosed <-chan struct{}
+var startMenu func(context.Context, *App)
 
 func main() {
 	if e := launch(); e != nil {
@@ -56,6 +57,9 @@ func launch() error {
 	go a.schedule(ctx)
 	if err := openUI("http://" + addr + "/#" + key); err != nil {
 		return err
+	}
+	if startMenu != nil {
+		startMenu(ctx, a)
 	}
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()

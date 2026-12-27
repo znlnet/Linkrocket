@@ -54,7 +54,12 @@ class _PreferencesState extends State<_Preferences> {
         const SizedBox(height: 8),
         const SelectableText('HTTP / SOCKS5   127.0.0.1:17890'),
         const SizedBox(height: 6),
-        Text('启动后可打开独立的代理浏览器，或在其他应用中填写上方地址。系统代理保持不变。关闭控制窗口会停止代理。', style: face(13, FontWeight.w400, hint(c))),
+        Text(
+          Theme.of(c).platform == TargetPlatform.macOS
+              ? '系统代理保持不变。关闭窗口后代理继续运行，可在菜单栏的纸飞机图标中停止代理或退出。'
+              : '启动后可打开独立的代理浏览器，或在其他应用中填写上方地址。系统代理保持不变。关闭控制窗口会停止代理。',
+          style: face(13, FontWeight.w400, hint(c)),
+        ),
         Divider(height: 28, color: line(c)),
       ],
       Text('外观', style: face(15, semi, hint(c))),
@@ -141,7 +146,7 @@ class _PreferencesState extends State<_Preferences> {
       Divider(color: line(c), height: 28),
       Text(
         v.proxyWindow != null
-            ? 'Linkrocket 0.2 · Hiddify Core 5.9.15 · Xray 26.12.22'
+            ? 'Linkrocket ${Theme.of(c).platform == TargetPlatform.macOS ? '0.2.2' : '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
             : v.demo
             ? 'Linkrocket 交互预览 · 网络状态和数据均为模拟，关闭后重置。'
             : 'Linkrocket · 基于 Hiddify 5.9.15 · 许可含附加条款',

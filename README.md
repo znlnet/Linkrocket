@@ -2,6 +2,10 @@
 
 2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
+## macOS 便携版 0.2.2
+
+菜单栏的纸飞机图标可启停代理、打开专用浏览器和恢复主窗口。关闭窗口后连接保持，⌘Q 退出。正常启动不访问钥匙串。升级用户可以重新添加订阅，或在菜单中手动恢复旧版配置。具体操作及本地密钥存储说明见 [Mac 版说明](portable/macos/README.md)。
+
 ## 桌面便携版 0.2.1
 
 修复了部分 VLESS WebSocket 链接和订阅导入失败的问题。macOS 与 Windows 便携版通过 Hiddify 的独立输出文件接收配置，避免日志干扰 JSON 解析。原有节点及配置目录保持不变。

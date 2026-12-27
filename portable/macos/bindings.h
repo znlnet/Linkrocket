@@ -8,6 +8,7 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 #define NSMakeRect(x,y,w,h) ((NSRect){{x,y},{w,h}})
 @class NSNotification, NSError, NSMenu, NSMenuItem, WKNavigation;
 @protocol NSApplicationDelegate @end
+@protocol NSWindowDelegate @end
 @protocol WKNavigationDelegate @end
 @interface NSString:NSObject
 + (instancetype)stringWithUTF8String:(const char*)ptr;
@@ -33,10 +34,32 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 - (instancetype)initWithTitle:(NSString*)name;
 - (NSMenuItem*)addItemWithTitle:(NSString*)t action:(SEL)sel keyEquivalent:(NSString*)s;
 - (void)addItem:(NSMenuItem*)item;
+- (void)setAutoenablesItems:(BOOL)flag;
 @end
 @interface NSMenuItem:NSObject
 - (void)setSubmenu:(NSMenu*)menu;
+- (void)setTitle:(NSString*)title;
+- (void)setTarget:(id)target;
+- (void)setEnabled:(BOOL)enabled;
+- (void)setHidden:(BOOL)hidden;
 + (instancetype)separatorItem;
+@end
+@interface NSImage:NSObject
++ (instancetype)imageWithSystemSymbolName:(NSString*)name accessibilityDescription:(NSString*)description;
+- (void)setTemplate:(BOOL)value;
+@end
+@interface NSStatusBarButton:NSObject
+- (void)setImage:(NSImage*)image;
+- (void)setTitle:(NSString*)title;
+- (void)setToolTip:(NSString*)value;
+@end
+@interface NSStatusItem:NSObject
+- (NSStatusBarButton*)button;
+- (void)setMenu:(NSMenu*)menu;
+@end
+@interface NSStatusBar:NSObject
++ (instancetype)systemStatusBar;
+- (NSStatusItem*)statusItemWithLength:(double)length;
 @end
 @interface NSApplication:NSObject
 + (instancetype)sharedApplication;
@@ -50,6 +73,7 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 @interface NSAlert:NSObject
 - (void)setMessageText:(NSString*)s;
 - (void)setInformativeText:(NSString*)s;
+- (id)addButtonWithTitle:(NSString*)title;
 - (NSInteger)runModal;
 @end
 @interface NSScreen:NSObject
@@ -63,6 +87,10 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 - (void)setContentView:(id)v;
 - (void)setReleasedWhenClosed:(BOOL)flag;
 - (void)center;
+- (void)setDelegate:(id)delegate;
+- (void)orderOut:(id)sender;
+- (BOOL)isMiniaturized;
+- (void)deminiaturize:(id)sender;
 - (void)makeKeyAndOrderFront:(id)sender;
 @end
 @interface NSTimer:NSObject
@@ -86,5 +114,4 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 typedef NSInteger WKNavigationActionPolicy;
 enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1 };
 extern int32_t SecKeychainFindGenericPassword(void*,uint32_t,const char*,uint32_t,const char*,uint32_t*,void**,void*);
-extern int32_t SecKeychainAddGenericPassword(void*,uint32_t,const char*,uint32_t,const char*,uint32_t,const void*,void*);
 extern int32_t SecKeychainItemFreeContent(void*,void*);
