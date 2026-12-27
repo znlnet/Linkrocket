@@ -41,8 +41,8 @@ def verify_image(name, payload, info, manifest, architecture):
             for f in ('AppKit','WebKit','Security','SystemConfiguration'):
                 check(any(p.endswith('/'+f) for p in libraries),name+' missing '+f)
         if name=='Helpers/controller':
-            for symbol in [b'--proxy-server=socks5://',b'--disable-quic',b'https://www.apple.com/library/test/success.html',b'checkUpdate']:
-                check(symbol in bytes(code),'missing browser or probe control')
+            for symbol in [b'--proxy-server=socks5://',b'--disable-quic',b'https://www.apple.com/library/test/success.html',b'^U\n','正在检查更新，请稍候。'.encode()]:
+                check(symbol in bytes(code),'missing browser, probe or update control: '+symbol.decode())
         if name=='Frameworks/hiddify-core.dylib':
             check(b'_parseCli\x00' in bytes(code),name+' CLI export')
         check(start>0,name+' missing signature')

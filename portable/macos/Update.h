@@ -5,7 +5,7 @@
 @interface LRUpdater : NSObject<SPUUpdaterDelegate,SPUUserDriver> {
     SPUUpdater *service;
     BOOL approved;
-    uint64_t total, received;
+    uint64_t total, received, percent;
 }
 - (void)check;
 @end
@@ -41,12 +41,27 @@
 }
 - (void)showUpdateFoundWithAppcastItem:(SUAppcastItem *)item state:(SPUUserUpdateState *)state reply:(void (^)(SPUUserUpdateChoice))reply {
     approved=NO;
+    // Sparkle may show a restricted fallback item for an invalid feed.
+    // Linkrocket never offers an install from a fallback item.
+    if (item.signingValidationStatus!=SPUAppcastSigningValidationStatusSucceeded) {
+        reply(SPUUserUpdateChoiceDismiss);
+        updateAlert(@"更新已停止",@"更新列表签名验证失败，未下载安装包。");
+        return;
+    }
     if (!state.userInitiated || item.informationOnlyUpdate || !validUpdateItem(item)) {
         reply(SPUUserUpdateChoiceDismiss);
         updateAlert(@"未安装更新",@"当前更新与应用或芯片不匹配，请检查发布版本。");
         return;
     }
     approved=confirmUpdate(item.displayVersionString,item.contentLength);
+    // If Sparkle resumes a prepared install, it skips the ready callback.
+    if (state.stage==SPUUserUpdateStageInstalling) {
+        BOOL proceed=approved && prepareRestart();
+        if (approved && !proceed) updateAlert(@"安装已取消",@"请先断开并恢复系统代理，再重新检查更新。");
+        approved=NO;
+        reply(proceed ? SPUUserUpdateChoiceInstall : SPUUserUpdateChoiceSkip);
+        return;
+    }
     reply(approved ? SPUUserUpdateChoiceInstall : SPUUserUpdateChoiceDismiss);
 }
 - (void)showUpdateReleaseNotesWithDownloadData:(SPUDownloadData *)data {}
@@ -60,13 +75,17 @@
     done();
 }
 - (void)showDownloadInitiatedWithCancellation:(void (^)(void))cancel {
-    total=received=0;
+    total=received=percent=0;
     updateLabel(@"正在下载更新…");
 }
 - (void)showDownloadDidReceiveExpectedContentLength:(uint64_t)length {total=length;}
 - (void)showDownloadDidReceiveDataOfLength:(uint64_t)length {
     received+=length;
-    if (total) updateLabel([NSString stringWithFormat:@"正在下载更新 · %.0f%%",MIN(100.0,received*100.0/total)]);
+    if (!total) return;
+    uint64_t next=MIN(100.0,received*100.0/total);
+    if (next==percent) return;
+    percent=next;
+    updateLabel([NSString stringWithFormat:@"正在下载更新 · %llu%%",(unsigned long long)percent]);
 }
 - (void)showDownloadDidStartExtractingUpdate {updateLabel(@"正在验证并解压…");}
 - (void)showExtractionReceivedProgress:(double)progress {}
