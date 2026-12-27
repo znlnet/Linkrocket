@@ -93,7 +93,7 @@ class MyAdaptiveLayout extends HookConsumerWidget {
         },
         child: Material(
           child: Scaffold(
-            body: isMobileBreakpoint
+            body: (isMobileBreakpoint || navigationShell.currentIndex == 0)
                 ? navigationShell
                 : Row(
                     children: [
@@ -124,7 +124,7 @@ class MyAdaptiveLayout extends HookConsumerWidget {
                       Expanded(child: Semantics(container: true, child: navigationShell)),
                     ],
                   ),
-            bottomNavigationBar: isMobileBreakpoint
+            bottomNavigationBar: isMobileBreakpoint && navigationShell.currentIndex != 0
                 ? FocusScope(
                     node: navScopeNode,
                     child: NavigationBar(

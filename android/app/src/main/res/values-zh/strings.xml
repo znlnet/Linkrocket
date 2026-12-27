@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stop">断开连接</string>
+    <string name="quick_toggle">切换 Linkrocket 连接</string>
+    <string name="status_starting">正在连接…</string>
+    <string name="status_started">已连接</string>
+    <string name="mode_vpn">VPN</string>
+    <string name="mode_proxy">代理</string>
+    <string name="service_channel">Linkrocket 连接状态</string>
+</resources>

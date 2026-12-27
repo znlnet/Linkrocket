@@ -1,206 +1,158 @@
-<div dir="ltr" align=center>
+# Linkrocket 0.2 开发测试版
 
-[**فارسی 🇮🇷**](README_fa.md) / [**Русский 🇷🇺**](README_ru.md) / [**简体中文 🇨🇳**](README_cn.md) / [**日本語 🇯🇵**](README_ja.md) / [**Português-BR 🇧🇷**](README_br.md)
+2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
-</div>
-<br>
+## 获取源码
 
-<p align="center"><img src="https://raw.githubusercontent.com/hiddify/hiddify.com/main/docs/assets/hiddify-app-logo.svg" width=56% alt="Hiddify" /></p>
-<br>
+本分支基于 Hiddify App v5.9.15 开发。使用免费、非商业测试场景。请同时检出根目录的两个子模块，分别提供 Hiddify Core v5.9.15 的许可和启动器，以及固定版本的 circle_flags。测试安装包、个人配置、开发密钥和编译生成物不随源码提交。
 
-<div align="center">
+```sh
+git clone https://github.com/znlnet/Linkrocket.git
+cd Linkrocket
+git submodule update --init hiddify-core third_party/circle_flags
+```
 
-[![GP-Installs](https://img.shields.io/endpoint?color=green&logo=google-play&logoColor=green&url=https%3A%2F%2Fplay.cuzi.workers.dev%2Fplay%3Fi%3Dapp.hiddify.com%26l%3DGoogle%2520Play%26m%3D%24shortinstalls&style=flat-square)](https://play.google.com/store/apps/details?id=app.hiddify.com) [![Downloads](https://img.shields.io/github/downloads/hiddify/hiddify-app/total?style=flat-square&logo=github)](https://github.com/hiddify/hiddify-app/releases/) [![Last Version](https://img.shields.io/github/release/hiddify/hiddify-app/all.svg?style=flat-square)](https://github.com/hiddify/hiddify-app/releases/) [![Last Release Date](https://img.shields.io/github/release-date/hiddify/hiddify-app.svg?style=flat-square)](https://github.com/hiddify/hiddify-app/releases/) [![commits](https://img.shields.io/github/commit-activity/m/hiddify/hiddify-app?style=flat-square)](https://github.com/hiddify/hiddify-app/commits/)
-[![YouTube](https://img.shields.io/badge/YouTube-@hiddify-FF0000?style=flat-square&logo=youtube)](https://www.youtube.com/@hiddify) [![Telegram Channel](https://img.shields.io/endpoint?label=Channel&style=flat-square&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fhiddify&color=blue)](https://telegram.dog/hiddify) [![Telegram Group](https://img.shields.io/endpoint?color=neon&label=Support%20Group&style=flat-square&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fhiddify_board)](https://telegram.dog/hiddify_board/5)
+桌面便携版需要先按 [UI 构建步骤](portable/README.md) 生成 `portable/ui.html`。具体打包步骤见 [Mac 版](portable/macos/README.md) 和 [Windows 版](portable/README.md)。体积分析见 [各平台安装包构成](docs/package-size.md)。
 
-</div>
+## 本版入口
 
-## What is the Hiddify app?
+- macOS 14 及以上可使用通用测试版，适配 Apple 芯片和 Intel。解压后把 Linkrocket.app 拖至「应用程序」。主窗口使用系统 WebKit，本机 HTTP 和 SOCKS5 代理位于 127.0.0.1:17890。采用临时签名，未进行 Developer ID 签名或公证，Mac 可能阻止启动。请阅读 [使用说明](portable/macos/使用说明.txt) 和 [构建及验证](portable/macos/README.md)。
+- Windows x64 的可运行测试版解压后双击 Linkrocket.exe。详见 [便携版使用说明](portable/使用说明.txt) 和 [构建与测试](portable/README.md)。便携版由本机 Go 控制器、Flutter Web 界面、Hiddify 链接解析器与 Xray 转发核心组成，需 Edge 或 Chrome。系统代理保持原状。
+- Android 版使用 Flutter 原生入口和 Hiddify Core，目标为 Android 7.0 及以上的 ARM64 设备。采用发布模式编译、开发测试密钥签名。Windows、macOS 的独立 Flutter 原生工程和 iOS 尚无安装包。
+- Windows 便携版未签名，设置和原生应用数据相互独立。请先在个人测试环境核实。分享前请先阅读下方的上游许可说明。
 
-The Hiddify app is a free, open-source and ad-free proxy and VPN client for **Android, iOS, Windows, macOS and Linux**. It is built on [sing-box](https://github.com/SagerNet/sing-box) and works with almost every protocol and subscription format, so you can use it with any proxy panel, including [Hiddify Manager](https://github.com/hiddify/Hiddify-Manager).
+## 独立交互预览
 
-<div align=center>
-<img width=90% alt="Hiddify app" src="docs/demo-en.webp">
-</div>
+上个版本的 `Linkrocket-Preview.html` 可直接在新版 Chrome 或 Edge 打开。宽度小于 790 个逻辑像素时展示手机底栏，大窗口展示左右双栏。点击月亮切换深浅色，点击「＋」体验导入，点击圆形电源按钮切换连接状态。在设置中可以调整主题、移除来源或模拟更新订阅。
 
-## 🚀 Main features
+**预览使用会话内示例数据。** 导入只做本地表单处理，订阅不下载，网速、连接和延迟均为模拟，刷新即重置。预览中请使用虚构数据。剪贴板权限受浏览器限制，允许手动粘贴。离线版为减小体积只内嵌界面所需的部分中文字形，输入不常见的字可能显示方框。
 
-- ✈️ **One app on every device:** Android (phones and Android TV), iOS, Windows, macOS and Linux.
-- 🎁 **Free profiles:** connect without a server of your own with the built-in free WARP and Psiphon profiles.
-- 🟡 **Many protocols:** VLESS, VMess, Trojan, Reality, Shadowsocks, Hysteria2, TUIC, WireGuard, SSH, AnyTLS and more, with the latest [Xray-core](https://github.com/XTLS/Xray-core) and sing-box features such as [VLESS encryption](https://github.com/hiddify/hiddify-sing-box/blob/v5/docs/hiddify/features/protocols/vless-encryption.en.md).
-- 🔗 **Every subscription format:** sing-box, V2Ray (Base64 or plain links), Clash and Clash Meta, with automatic subscription updates.
-- 🔍 **Automatic server choice:** the app tests every server and picks the fastest one; you can also choose a server yourself.
-- 🛡 **Extra security and proxy unblocker** options for countries with strong filtering, with ready rules for Iran, China, Russia and other regions.
-- 🔀 **VPN or proxy mode,** per-app routing on Android, and connection sharing with other devices on your network.
-- 📊 **Profile details:** remaining days and data for each subscription.
-- 🌍 **30 languages,** dark and light themes.
-- 💻 **[HiddifyCli](https://hiddify.com/app/HiddifyCli-guide/)** for servers and computers without a desktop.
-- ⭐ **Open source, secure and community driven,** available on the official stores.
+可用下面的虚构地址体验导入。它们无法连接。
 
-## 🛍️ Get it on the stores
+```text
+vless://00000000-0000-4000-8000-000000000001@node.example.invalid:443?type=tcp&security=tls&encryption=none&sni=node.example.invalid#Tokyo
+```
 
-<a href="https://apps.apple.com/us/app/hiddify-proxy-vpn/id6596777532?platform=iphone"><img height=50px src="https://github.com/user-attachments/assets/a7c62126-07ce-4f18-8197-bbb672f6d8be" alt="App Store"></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=app.hiddify.com"><img height=50px src="docs/google-play-badge.png" alt="Google Play"></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://apps.microsoft.com/detail/9ndgwm32bnxk" target="_blank"><img height=50px src="https://github.com/hiddify/hiddify-next/assets/125398461/620750bb-4459-41b5-9f86-ba82119345b8" alt="Microsoft Store"></a>
+```text
+https://example.invalid/sample
+```
 
-## 📥 Direct download
+## 原生客户端改动
 
-Files from the [latest release](https://github.com/hiddify/hiddify-app/releases/latest):
+- 原生入口为 `lib/main_prod.dart`。保留 Hiddify 的配置数据库、订阅解析、隧道服务和平台通信。演示入口 `lib/preview.dart` 不参与原生连接流程。
+- `lib/features/linkrocket/` 包含自适应首页、紫色圆形按钮、连接状态、时长、速率曲线、节点列表、搜索、按延迟或名称排序、收藏、主题与导入表单。新页面为简体中文。部分高级页面、系统组件和内部包名仍沿用上游。
+- `lib/features/home/widget/home_page.dart` 连接原生数据源和控制器。节点按来源与标签区分，同名节点可以来自不同订阅。选用另一个订阅时可能先断开再重连。未能离线展开的配置显示为来源，连接后补充核心提供的节点。原生延迟测试作用于当前活动配置。移除来源会移除该来源下的全部节点。
+- 「＋」支持粘贴一条或多条 VLESS 链接、手动填写、二维码和 HTTPS 订阅。每条链接占一行。手动表单提供 TCP、WS、gRPC 与 TLS、REALITY 等选项。手机通过相机扫码，桌面可选二维码图片。订阅默认 12 小时更新，可关闭，沿用 Hiddify 前台更新调度。
+- 智能分流默认采用中国大陆区域规则与局域网直连，区域可从高级设置调整。全局代理下仅保留已启用的局域网直连规则，切换不删除自定义规则。区域规则实际效果取决于核心及规则集能否正常加载。
+- 已调整主界面、主图标、系统显示名和应用标识，关闭上游自动更新入口并清空 Sentry DSN。平台原生核心和部分桌面服务保留上游名称，不建议与原版同时运行。勿将节点地址、订阅令牌、个人日志或签名密钥提交到仓库。
 
-<div align=left>
-<table>
-    <thead align=left>
-        <tr>
-            <th>OS</th>
-            <th>Download</th>
-        </tr>
-    </thead>
-    <tbody align=left>
-        <tr>
-            <td>Android</td>
-            <td>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Android-universal.apk"><img src="https://img.shields.io/badge/APK-Universal-044d29.svg?logo=android"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Android-arm64.apk"><img src="https://img.shields.io/badge/APK-ARMv8-168039.svg?logo=android"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Android-arm7.apk"><img src="https://img.shields.io/badge/APK-ARMv7-45bf55.svg?logo=android"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Android-x86_64.apk"><img src="https://img.shields.io/badge/APK-x64-96ed89.svg?logo=android"></a>
-            </td>
-        </tr>
-        <tr>
-            <td>iOS</td>
-            <td>
-                <a href="https://apps.apple.com/us/app/hiddify-proxy-vpn/id6596777532"><img src="https://img.shields.io/badge/App_Store-iPhone_and_iPad-0D96F6.svg?logo=apple"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-iOS.ipa"><img src="https://img.shields.io/badge/IPA-Universal-c0c0c0.svg?logo=ios"></a>
-            </td>
-        </tr>
-        <tr>
-            <td>Windows</td>
-            <td>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Windows-Setup-x64.exe"><img src="https://img.shields.io/badge/Setup-x64-2d7d9a.svg?logo=windows"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Windows-Setup-x64.Msix"><img src="https://img.shields.io/badge/MSIX-x64-0078d7.svg?logo=windows"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Windows-Portable-x64.zip"><img src="https://img.shields.io/badge/Portable-x64-67b7d1.svg?logo=windows"></a>
-            </td>
-        </tr>
-        <tr>
-            <td>macOS</td>
-            <td>
-                <a href="https://apps.apple.com/us/app/hiddify-proxy-vpn/id6596777532"><img src="https://img.shields.io/badge/App_Store-Apple_Silicon-D33A54.svg?logo=apple"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-MacOS.dmg"><img src="https://img.shields.io/badge/DMG-Universal-ea005e.svg?logo=apple"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-MacOS-Installer.pkg"><img src="https://img.shields.io/badge/PKG-Universal-bc544b.svg?logo=apple"></a>
-            </td>
-        </tr>
-        <tr>
-            <td>Linux</td>
-            <td>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Linux-x64.AppImage"><img src="https://img.shields.io/badge/AppImage-x64-f84e29.svg?logo=linux"></a><br>
-                <a href="https://github.com/hiddify/hiddify-app/releases/latest/download/Hiddify-Debian-x64.deb"><img src="https://img.shields.io/badge/Deb_Package-x64-FF9966.svg?logo=debian"></a>
-            </td>
-        </tr>
-    </tbody>
-</table>
-</div>
+## 开发环境和验证
 
-## ⚙️ Installation and tutorials
+进入含 `pubspec.yaml` 的目录，使用 Flutter 3.38.5 自带的 Dart。首次构建需要访问 Flutter、pub.dev、GitHub 和平台依赖源。便携版无需安装 Android SDK。项目保留上游 Dart 包名 `hiddify` 与版本号，便于跟进依赖。无需单独更改 import。先执行以下命令生成本地化和数据模型。
 
-Step-by-step guides for every device, with pictures, are on our website:
+```sh
+flutter pub get
+dart run slang
+dart run build_runner build --delete-conflicting-outputs
+dart analyze lib test/linkrocket
+flutter test test/linkrocket test/features/route_rules/builtin_rules_test.dart test/features/proxy/proxies_overview_notifier_test.dart
+```
 
-- [How to install the Hiddify app](https://hiddify.com/app/How-to-install-Hiddify-app/) (Android, iPhone, Windows, macOS, Linux)
-- [How to use the Hiddify app](https://hiddify.com/app/How-to-use-Hiddify-app/) (add a profile, connect, choose a server, settings)
-- [All app tutorials and videos](https://hiddify.com/app/)
+已验证上述静态分析和 44 项测试，包括 9 项 Linkrocket 测试。测试涵盖 360×740、390×844、1080×820 三种视口、真实二维码图片解码、链接与表单校验、搜索、收藏、删除来源、明暗主题和原生核心的分流配置序列化。Android ARM64 的 Flutter AOT 发布代码和资源已编译。离线预览已在 Chromium 中打开并检查。
 
-<div align="center">
+本次尚未验证 Android 真机启动、系统 VPN 授权、真实远端 VLESS 出口或第三方订阅商。macOS 桌面便携版已临时签名，尚未在真实 Mac 上验证。桌面便携版的共享逻辑已经过 Linux 本地 VLESS 回环测试。没有随包提供任何可用代理账户。开发构建请在自有测试设备上验证。
 
-<a href="https://hiddify.com/app/"><img width="100%" alt="hiddify.com" src="docs/tutorials-en.webp" /></a>
+## 本地构建
 
-</div>
+下面各节均在完成上述公共步骤后执行。使用 `CHANNEL=prod` 让 Makefile 根据 `dependencies.properties` 下载对应版本的核心。源码包不包含预编译平台二进制文件、生成的 Dart 文件、个人证书或上游发布流水线。以下命令使用 GNU Make、curl 和 tar。
 
-## 🌎 Translations
+### Android
 
-The app is available in 30 languages. You can improve a language or add a new one by editing the JSON files in [`assets/translations`](assets/translations) or with the [Inlang online editor](https://fink.inlang.com/github.com/hiddify/hiddify-app) [![Translate with Inlang](https://img.shields.io/badge/%20-%20-3ECF8E?logo=i18next&logoColor=white)](https://fink.inlang.com/github.com/hiddify/hiddify-app).
+测试包标识为 `dev.linkrocket.client`，版本为 0.2.0（50915）。安装后在首页点「＋」，选择粘贴 VLESS 链接、手动输入、扫码或 HTTPS 订阅。选中节点，保留默认的「智能分流」，点击圆形连接按钮并确认系统 VPN 提示。测试时请核对出口地址，并在通知栏断开后再核对一次。开发密钥不随源码提供。如果换了签名，系统将拒绝覆盖安装。先保留自己的订阅或节点信息，再卸载旧测试版。
 
-## ✏️ Acknowledgements
+本次测试包已通过 Android 发布构建、签名校验、ZIP 完整性检查、11 个 ARM64 原生库的 16 KB 对齐检查，以及启动项和 VPN 服务声明检查。二次构建的签名和校验值可能与本次不同。
 
-We sincerely thank the contributors of these projects; their solid foundation and features made this app possible:
+| 项目 | 本次测试包 |
+| --- | --- |
+| APK | Linkrocket-0.2.0-Android-arm64.apk |
+| 字节数 | 75,547,766 |
+| SHA-256 | `5cf8495c4841aad245f8a64a0957ae789079aa9711cac99df7deac49767265ec` |
+| 签名 | APK Signature Scheme v2，Android Debug |
+| 证书 SHA-256 | `8a48b4d1650cb0c0d8584d3c844fec5603ad07794b38eaa3f8ac668bb388b750` |
 
-- [sing-box](https://github.com/SagerNet/sing-box)
-- [Xray](https://github.com/XTLS/Xray-core)
-- [sing-box for Android](https://github.com/SagerNet/sing-box-for-android)
-- [sing-box for Apple](https://github.com/SagerNet/sing-box-for-apple)
-- [Clash](https://github.com/Dreamacro/clash)
-- [Clash Meta](https://github.com/MetaCubeX/Clash.Meta)
-- [FClash](https://github.com/Fclash/Fclash)
-- Our sing-box fork, [hiddify-sing-box](https://github.com/hiddify/hiddify-sing-box), with work from these projects ([full list](https://github.com/hiddify/hiddify-sing-box#credits)):
-  - [shtorm-7/sing-box-extended](https://github.com/shtorm-7/sing-box-extended) with [connect-ip-go](https://github.com/shtorm-7/connect-ip-go), [sing-dns](https://github.com/shtorm-7/sing-dns) and [dnscrypt](https://github.com/shtorm-7/dnscrypt): AmneziaWG, WARP, Mieru, XHTTP, SDNS, mKCP, Sudoku, Bond
-  - [Leadaxe/sing-box-lx](https://github.com/Leadaxe/sing-box-lx) and [utls-lx](https://github.com/Leadaxe/utls-lx)
-  - [reF1nd/sing-box](https://github.com/reF1nd/sing-box)
-  - [kyochikuto/sing-box-plus](https://github.com/kyochikuto/sing-box-plus): WARP scanner, TLS fragment
-  - [starifly/sing-vmess](https://github.com/starifly/sing-vmess): VLESS encryption
-  - [Diniboy1123/usque](https://github.com/Diniboy1123/usque) and [connect-ip-go](https://github.com/Diniboy1123/connect-ip-go): WARP MASQUE
-  - [amnezia-vpn/amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go): AmneziaWG
-  - [WireGuard](https://git.zx2c4.com/wireguard-go)
-  - [refraction-networking/utls](https://github.com/refraction-networking/utls) and [metacubex/utls](https://github.com/metacubex/utls): uTLS
-  - [Psiphon-Labs/psiphon-tunnel-core](https://github.com/Psiphon-Labs/psiphon-tunnel-core) and [CluvexStudio/psiphon-tunnel-core](https://github.com/CluvexStudio/psiphon-tunnel-core): Psiphon
-  - [CluvexStudio/Aether](https://github.com/CluvexStudio/Aether): Psiphon protocol choices
-  - [patterniha/MITM-DomainFronting](https://github.com/patterniha/MITM-DomainFronting): CDN edge server names
-  - [dnstt](https://www.bamsoftware.com/software/dnstt/) and [net2share/vaydns](https://github.com/net2share/vaydns): DNSTT, VayDNS
-  - [masterking32/MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN): MasterDNS
-  - [getlantern/soar](https://github.com/getlantern/soar): Soar
-  - [kianmhz/GooseRelayVPN](https://github.com/kianmhz/GooseRelayVPN): GooseRelay
-  - [enfein/mieru](https://github.com/enfein/mieru): Mieru
-  - [SUDOKU-ASCII/sudoku](https://github.com/SUDOKU-ASCII/sudoku): Sudoku
-  - [TrustTunnel](https://github.com/TrustTunnel/TrustTunnel) and [xchacha20-poly1305/sing-trusttunnel](https://github.com/xchacha20-poly1305/sing-trusttunnel): TrustTunnel
-  - [Tailscale](https://github.com/tailscale/tailscale)
-  - [cretz/bine](https://github.com/cretz/bine): Tor
-  - [xtaci/kcp-go](https://github.com/xtaci/kcp-go): mKCP
-  - [quic-go](https://github.com/quic-go/quic-go)
-  - [gVisor](https://github.com/google/gvisor)
-  - [Pion](https://github.com/pion) and [kulikov0/headless-client](https://github.com/kulikov0/headless-client): call tunnel
-  - [ameshkov/dnscrypt](https://github.com/ameshkov/dnscrypt): DNSCrypt
-  - [pires/go-proxyproto](https://github.com/pires/go-proxyproto): PROXY protocol
-  - [shadowsocks/simple-obfs](https://github.com/shadowsocks/simple-obfs): simple-obfs
-  - [miekg/dns](https://github.com/miekg/dns): DNS
-  - [GFW-knocker](https://github.com/GFW-knocker): WireGuard noise
-  - [patterniha/Xray-core](https://github.com/patterniha/xray-core): finalmask `merge`, `oob`
-  - [PoriyaVali/mirage](https://github.com/PoriyaVali/mirage): finalmask `mirage`
-- [Vazirmatn font by Saber Rastikerdar](https://github.com/rastikerdar/vazirmatn)
-- [Others](./pubspec.yaml)
+构建使用 Flutter 3.38.5、JDK 17、Gradle 8.13、Android Gradle Plugin 8.11.1、Kotlin 2.2.0、Android SDK 36、Build Tools 35.0.0、NDK 28.2.13676358 和 CMake 3.22.1。准备 Python 3.11+、curl 和 Android Command-line Tools，设置 `ANDROID_HOME`，并在本机审阅相应的 SDK 许可。测试构建使用本机的 Android 调试签名，需在未配置 `android/key.properties` 的工作副本中执行。脚本会下载并检查固定版本核心的 SHA-256，生成代码，运行测试，编译并检查 APK。
 
-## 🎯 Donation and support
+```sh
+python tool/build_android.py --arm64-test
+```
 
-The easiest way to support us is to give this repository a star (⭐) at the top of this page.
+可直接检查已有的 ARM64 包。检测项目包括签名、启动入口、VPN 服务声明、原生库架构、ELF 对齐和许可资源。上述检查不能验证设备上的隧道和路由。
 
-<div align=center>
-<a href="https://next.ossinsight.io/widgets/official/analyze-repo-stars-history?repo_id=643504282" target="_blank" style="display: block" align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://next.ossinsight.io/widgets/official/analyze-repo-stars-history/thumbnail.png?repo_id=643504282&image_size=auto&color_scheme=dark" width="721" height="auto">
-    <img alt="Star History of hiddify/hiddify-app" src="https://next.ossinsight.io/widgets/official/analyze-repo-stars-history/thumbnail.png?repo_id=643504282&image_size=auto&color_scheme=light" width="721" height="auto">
-  </picture>
-</a>
-</div>
+```sh
+python tool/check_apk.py build/app/outputs/flutter-apk/app-release.apk
+```
 
-We also need financial support for our services. All our work is voluntary, and every donation goes to the development of the project. See our [donation page](https://hiddify.com/donation-and-support/).
+如需传统调试包，可以执行 `python tool/build_android.py`。只准备核心可用 `python tool/build_android.py --prepare-core`。正式分发需单独配置发布签名，不要将签名材料加入仓库。
 
-## 👩‍🏫 Collaboration and contact
+### Windows x64
 
-Hiddify is a community-driven project. If you'd like to contribute, please read the [contribution guidelines](./CONTRIBUTING.md). We especially welcome help with **Flutter, Go, iOS development (Swift) and Android development (Kotlin)**.
+在 Windows 上安装包含 C++ 桌面开发工具的 Visual Studio，启用开发者模式。可用 Git Bash 和 GNU Make 执行。首次运行需保留整个 Release 目录及依赖库。
 
-<div align=center>
-<br>
+```sh
+make CHANNEL=prod windows-libs
+flutter build windows --release --target lib/main_prod.dart
+```
 
-[![Email](https://img.shields.io/badge/Email-contribute@hiddify.com-005FF9?style=flat-square&logo=mail.ru)](mailto:contribute@hiddify.com)
-[![Telegram Channel](https://img.shields.io/endpoint?label=Channel&style=flat-square&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fhiddify&color=blue)](https://telegram.dog/hiddify)
-[![Telegram Group](https://img.shields.io/endpoint?color=neon&label=Support%20Group&style=flat-square&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fhiddify_board)](https://telegram.dog/hiddify_board)
-[![YouTube](https://img.shields.io/badge/YouTube-@hiddify-FF0000?style=flat-square&logo=youtube)](https://www.youtube.com/@hiddify)
-[![X](https://img.shields.io/twitter/follow/hiddify_com?color=%231DA1F2&logo=x&logoColor=white&style=flat-square)](https://twitter.com/intent/follow?screen_name=hiddify_com)
+如果未安装 Make，在 Windows PowerShell 中可用以下命令替代第一条准备命令。
 
-</div>
+```powershell
+New-Item -ItemType Directory -Force -Path hiddify-core/bin | Out-Null
+Invoke-WebRequest -Uri https://github.com/hiddify/hiddify-core/releases/download/v5.9.15/hiddify-lib-windows-amd64.tar.gz -OutFile core-windows.tar.gz
+tar.exe -xzf core-windows.tar.gz -C hiddify-core/bin
+```
 
-<p align=center>
-We thank everyone who takes part in this project, here on GitHub and the many more outside it. It means a lot to us. ♥
-</p>
+### macOS 便携版
 
-<p align=center>
-<a href="https://github.com/hiddify/hiddify-app/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=hiddify/hiddify-app" alt="Contributors" />
-</a>
-</p>
-<p align=center>
-Made with <a target="_blank" href="https://contrib.rocks">Contrib.Rocks</a>
-</p>
+生成 UI 后，在项目根目录执行 `python3 portable/macos/package.py`。依赖、签名方式和测试边界见 [macOS 构建说明](portable/macos/README.md)。
+
+### macOS 和 iOS 的 Flutter 原生工程
+
+在 macOS 上准备 Xcode 和 CocoaPods。macOS 调试配置默认关闭 Network Extension。iOS 的无签名构建只用于编译检查。要验证完整隧道功能，在 Xcode 中为主程序与隧道扩展设置自己的开发团队、可用的 Bundle ID、App Group、Network Extension 和签名描述文件。项目中 `dev.linkrocket.client` 为占位标识，请同时核对 `ios/Base.xcconfig` 和 `macos/Runner/Configs/NetworkExtension.xcconfig`。
+
+```sh
+make CHANNEL=prod macos-libs
+flutter build macos --debug --target lib/main_prod.dart
+```
+
+```sh
+make CHANNEL=prod ios-libs
+(cd ios && pod install)
+flutter build ios --release --no-codesign --target lib/main_prod.dart
+```
+
+### 可选的手动构建
+
+`.github/workflows/linkrocket.yml` 仅响应手动运行。它提供 Android 调试 APK、Windows 发布目录和 Apple 平台编译检查选项，未在远端运行。前两项会在运行后将测试文件留在所用仓库的 Actions 构建记录中 3 天。工作流不会发布商店版本或创建 GitHub Release。运行前请核对仓库访问权限、平台许可和构建环境。
+
+### 重建交互演示
+
+本地调试可以执行 `flutter run -d chrome --target lib/preview.dart`。重建单文件版请在 Linux 安装 Python 3、fontTools、Noto Sans CJK，并将 `FLUTTER_ROOT` 设为 Flutter 3.38.5 的 SDK 根目录。脚本读取 Debian 的字体文件路径。
+
+```sh
+flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --target lib/preview.dart
+python3 tool/package_preview.py
+```
+
+## 交付前的真机检查
+
+1. 首次启动应显示空列表，点击圆形按钮可添加节点。使用自己的测试来源，检查错误输入能否撤销。
+2. 允许系统 VPN 或代理权限后，核对实际出口和断开后的系统代理恢复。检查从睡眠恢复、网络切换和权限拒绝。
+3. 导入两个带同名节点的不同订阅，切换后核对活动来源与实际出口。检查断网更新失败是否保留旧配置。
+4. 分别验证局域网、区域直连和需要代理的目标，再从全局切回智能分流。规则集不可用时单独核查路由。
+5. 验证收藏与主题在重启后保留，移除活动来源会停止原连接。
+
+## 来源和许可
+
+保留 [Hiddify App](https://github.com/hiddify/hiddify-app) 的 [本版本许可](LICENSE.md) 与 [原始许可链接](https://github.com/hiddify/hiddify-app/blob/v5.9.15/LICENSE.md)、[Hiddify Core 许可](hiddify-core/LICENSE.md) 以及各依赖的许可。Linkrocket 修改部分使用同一份应用许可。该版本许可正文前列有附加条款，涉及 GitHub 公开派生仓库、版本同步、通过 GitHub Actions 发布、署名、非商业用途和名称界面限制。准备向朋友分发前，请核对随包的完整原文并落实相应要求。
+
+Hiddify Core 固定为 v5.9.15，构建脚本校验对应版本的预编译归档。circle_flags 固定为 19d83cba60de91143491a441b5076583bf1681a8。项目代码沿用上游许可。其他组件请参阅各自的许可文件。上游原始说明见 [README-upstream.md](README-upstream.md)。

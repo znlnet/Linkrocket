@@ -16,7 +16,7 @@ bool _debugIntroPage = false;
 abstract class Preferences {
   static final introCompleted = PreferencesNotifier.create(
     "intro_completed",
-    false,
+    true,
     overrideValue: _debugIntroPage && kDebugMode ? false : null,
   );
 
@@ -135,7 +135,7 @@ abstract class Preferences {
 
   static final startedByUser = PreferencesNotifier.create<bool, bool>("started_by_user", false);
 
-  static final storeReviewedByUser = PreferencesNotifier.create<bool, bool>("store_reviewed_by_user", false);
+  static final storeReviewedByUser = PreferencesNotifier.create<bool, bool>("store_reviewed_by_user", true);
 
   /// When this install first ran past the intro, so the Telegram channel is offered only after a while of use.
   static final firstUsedAt = PreferencesNotifier.create<DateTime?, String?>(

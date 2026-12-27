@@ -80,9 +80,13 @@ dependencies:
   upgrader: ^11.3.0
   version: ^3.0.2
   qr_flutter: ^4.1.0
+  image: ^4.0.0
+  zxing2: 0.2.4
   flutter_displaymode: ^0.6.0
   dio_smart_retry: ^7.0.1
   cupertino_http: ^2.0.1
+  http: ^1.6.0
+  web: ^1.1.1
   dart_mappable: ^4.2.1
   fluentui_system_icons: ^1.1.229
   json_path: ^0.7.1
@@ -93,7 +97,7 @@ dependencies:
   in_app_review: ^2.0.10
   # circle_flags: ^4.0.2
   circle_flags:
-    git: https://github.com/hiddify-com/flutter_circle_flags.git
+    path: third_party/circle_flags
   fixnum: ^1.1.0
   # # for using protobuf install protoc from this link -> https://github.com/protocolbuffers/protobuf/releases
   # # then add path to "environment variable" e.g. -> C:\src\protoc-28.3-win64\bin
@@ -163,6 +167,8 @@ dependency_overrides:
 flutter:
   uses-material-design: true
   assets:
+    - LICENSE.md
+    - hiddify-core/LICENSE.md
     # - assets/core/geoip.db
     # - assets/core/geosite.db
     - assets/images/logo.svg

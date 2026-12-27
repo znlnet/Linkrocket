@@ -6,4 +6,5 @@
     <string name="status_started">Connected</string>
     <string name="mode_vpn">VPN</string>
     <string name="mode_proxy">Proxy</string>
+    <string name="service_channel">Linkrocket connection</string>
 </resources>

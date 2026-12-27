@@ -21,6 +21,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 abstract class ConfigOptions {
+  static final rocketSmart = PreferencesNotifier.create<bool, bool>("linkrocket.smart", true);
   static final serviceMode = PreferencesNotifier.create<ServiceMode, String>(
     "service-mode",
     ServiceMode.defaultMode,
@@ -46,7 +47,7 @@ abstract class ConfigOptions {
 
   static final region = PreferencesNotifier.create<Region, String>(
     "region",
-    Region.other,
+    Region.cn,
     mapFrom: Region.values.byName,
     mapTo: (value) => value.name,
   );
@@ -701,7 +702,13 @@ abstract class ConfigOptions {
         ),
         profile: SingboxUnblockerProfileOption(id: ref.watch(unblockerProfileId)),
       ),
-      routeRule: RouteRule(rules: ref.watch(rulesNotifierProvider)).toProto3Json()! as Map<String, dynamic>,
+      routeRule:
+          RouteRule(
+                rules: ref.watch(rocketSmart)
+                    ? ref.watch(rulesNotifierProvider)
+                    : ref.watch(rulesNotifierProvider).where((r) => BuiltinRule.of(r) == BuiltinRule.bypassLan),
+              ).toProto3Json()!
+              as Map<String, dynamic>,
     );
   });
 }

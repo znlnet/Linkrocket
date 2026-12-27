@@ -9,7 +9,7 @@ import os.log
 // tunnel (Always-on, or the switch in the iOS Settings) does the extension start the core itself.
 open class ExtensionProvider: NEPacketTunnelProvider {
     public static let errorFile = FilePath.workingDirectory.appendingPathComponent("network_extension_error.log")
-    private let logger = Logger(subsystem: "apple.hiddify.com.HiddifyPacketTunnel", category: "PacketTunnel")
+    private let logger = Logger(subsystem: "dev.linkrocket.client.HiddifyPacketTunnel", category: "PacketTunnel")
 
     private var platformInterface: ExtensionPlatformInterface!
     public var tunnelOptions: [String: NSObject]?

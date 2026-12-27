@@ -79,3 +79,29 @@ windows/sign.cer
 /key.pem
 /sign.pfx
 .ci-secrets-export/
+
+# Rebuilt by tool/package_portable.py and portable/package.py
+/portable/ui.html
+/portable/*.syso
+/portable/*.exe
+/android/app/libs/*.aar
+
+# Keep local connection data, signing credentials and builds private.
+**/profiles.dat
+**/session.lock
+**/Browser/
+**/key.properties
+**/local.properties
+**/*.keystore
+**/*.jks
+**/*.mobileprovision
+**/.env
+**/.env.*
+**/*.p8
+**/AuthKey*
+*.apk
+*.dmg
+*.ipa
+*.aab
+*.app/
+__pycache__/

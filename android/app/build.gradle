@@ -38,7 +38,7 @@ if (keystorePropertiesFile.exists()) {
     hasKeyStore = true
 } else {
     println "+++"
-    println "No keystore defined. The app will not be signed."
+    println "No release keystore defined. Using the Android debug key for internal testing."
     println "Create a android/key.properties file with the following properties:"
     println "storePassword"
     println "keyPassword"
@@ -78,26 +78,26 @@ android {
     }
 
     defaultConfig {
-        applicationId "app.hiddify.com"
+        applicationId "dev.linkrocket.client"
         minSdkVersion flutter.minSdkVersion
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         multiDexEnabled true
         manifestPlaceholders += [
-            installPackagesPermission: isGooglePlay ? 'android.permission.INTERNET' : 'android.permission.REQUEST_INSTALL_PACKAGES'
+            installPackagesPermission: 'android.permission.INTERNET'
         ]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    splits {
-        abi {
-            enable true
-            reset()
-            //noinspection ChromeOsAbiSupport
-            include "x86_64", "armeabi-v7a", "arm64-v8a"
-
-            universalApk true
+    // The Flutter plugin handles ABI splits. For a single-architecture
+    // APK, make sure third-party AARs only ship the requested architecture.
+    def targetAbis = ["android-arm": "armeabi-v7a", "android-arm64": "arm64-v8a", "android-x64": "x86_64"]
+    def targetAbi = targetAbis[project.findProperty("target-platform")]
+    if (targetAbi && !project.hasProperty("split-per-abi")) {
+        buildTypes.configureEach { type ->
+            type.ndk.abiFilters.clear()
+            type.ndk.abiFilters.add(targetAbi)
         }
     }
 
@@ -120,9 +120,7 @@ android {
                 signingConfig signingConfigs.debug
             }
             ndk {
-                //noinspection ChromeOsAbiSupport
-                abiFilters "x86_64", "armeabi-v7a", "arm64-v8a"
-                debugSymbolLevel 'FULL'
+                debugSymbolLevel 'SYMBOL_TABLE'
             }
         }
     }

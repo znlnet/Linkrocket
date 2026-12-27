@@ -53,10 +53,10 @@ cat > "$task_helper/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleExecutable</key><string>Hiddify</string>
+  <key>CFBundleExecutable</key><string>Linkrocket</string>
   <key>CFBundleIdentifier</key><string>${PRODUCT_BUNDLE_IDENTIFIER}.core</string>
-  <key>CFBundleName</key><string>Hiddify</string>
-  <key>CFBundleDisplayName</key><string>Hiddify</string>
+  <key>CFBundleName</key><string>Linkrocket</string>
+  <key>CFBundleDisplayName</key><string>Linkrocket</string>
   <key>CFBundleIconFile</key><string>CoreIcon</string>
   <key>CFBundleIconName</key><string>CoreIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>

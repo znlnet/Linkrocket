@@ -1,0 +1,74 @@
+# Linkrocket 0.2.0 · macOS 通用测试版
+
+请先阅读 [安装和使用说明](使用说明.txt)。本次构建为 Apple 芯片和 Intel Mac 提供同一个应用。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。本次分享的 ZIP 包为 139,841,859 字节，SHA-256 为 `3f4453791072fe3d1824e6bed54d914d96ffdc6002a0d8a982b2eecac17ef20f`。
+
+## 组成
+
+- `Linkrocket.m` 提供 AppKit 主窗口和菜单，用系统 WKWebView 的临时数据存储运行 Flutter Web。入口来自 `lib/portable.dart`。UI、字体和渲染资源均随包提供。主窗口只加载当前控制程序的本机地址。
+- `os_darwin.go` 对接用户目录、单实例文件锁、浏览器启动及窗口生命周期。钥匙串内的随机密钥通过匿名管道交给当前控制程序，配置通过 Go 的 AES-GCM 存储。窗口的生命周期独立于 WebKit 前后台定时器。
+- `Helpers/parser` 从本项目所含 Hiddify 启动器源码编译，通过相对路径加载 `Frameworks/hiddify-core.dylib`，只将 VLESS 链接转换为出站参数。Xray 负责 TCP 转发。运行时监听本机 HTTP 和 SOCKS5 的端口为 17890。
+- 主窗口不要求安装其他浏览器。可选的「打开代理浏览器」只对专用的 Chrome、Edge、Brave、Chromium 用户目录生效。没有修改系统代理，也不加载网络扩展。项目根目录的 `macos/` 仍保留独立的 Flutter 原生工程。
+
+## 在 Mac 上本地构建
+
+使用 Python 3.11+、Go 1.25 及 Xcode 命令行工具。从源码包内含 `pubspec.yaml` 的目录执行以下命令。脚本会下载三个固定版本的上游归档并核对 SHA-256。Git 中不包含 `portable/ui.html`。请先按上级 README 中的 Linux 构建流程生成此文件并放在对应路径。
+
+```sh
+python3 portable/macos/package.py
+codesign --verify --strict --deep --verbose=2 build/linkrocket-mac/Linkrocket.app
+lipo -archs build/linkrocket-mac/Linkrocket.app/Contents/MacOS/Linkrocket
+```
+
+脚本在 Mac 上使用本机 Xcode 头文件和 clang，并通过系统 codesign 临时签名。输出目录为 `build/linkrocket-mac/`。再次构建可用 `--out` 指定新的空目录。尚未在真实 Mac 上运行该分支。重新构建的签名和 ZIP 摘要会变化。
+
+如需在本机制作磁盘映像，可以在成功构建和验签后执行以下命令。它只包含应用、使用说明和「应用程序」快捷方式。
+
+```sh
+set -eu
+stage="$(mktemp -d)"
+ditto build/linkrocket-mac/Linkrocket.app "$stage/Linkrocket.app"
+cp portable/macos/使用说明.txt "$stage/"
+ln -s /Applications "$stage/Applications"
+hdiutil create -format UDZO -volname Linkrocket -srcfolder "$stage" build/linkrocket-mac/Linkrocket.dmg
+hdiutil verify build/linkrocket-mac/Linkrocket.dmg
+```
+
+## 本次交叉构建与检查
+
+本次内部包在 Linux 上由 Go 1.25.14、Zig 0.13.0、rcodesign 0.29.0 和 Python 3.12 生成。通过 Zig 的 Darwin C 工具链与少量系统框架声明构建窗口和解析器。应用从系统加载 AppKit、WebKit 和 Security 等框架。将 `go`、`zig`、`rcodesign`、`curl` 加入 PATH 即可在 Linux 上复现。请勿使用 Python 的优化模式运行检查。
+
+```sh
+python3 portable/macos/package.py
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.0-macOS-Universal.zip
+```
+
+本次 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均已通过双架构、可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要检查。Go 对两种 Darwin 目标的 vet 检查、测试程序交叉编译已通过。共享逻辑在 Linux 上通过 6 项测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
+
+**签名限制**　本次使用 ad hoc 临时签名，未使用 Apple Developer ID，也未公证。rcodesign verify 对临时签名报告缺少 CMS 内容。随包脚本只检查摘要、程序结构和资源，不能确认 Apple 系统信任。Mac 上可使用下面的系统命令分别检查签名和启动策略。若系统阻止打开，请保留提示，不要关闭系统防护。
+
+```sh
+codesign --verify --strict --deep --verbose=2 /Applications/Linkrocket.app
+spctl --assess --type execute --verbose=4 /Applications/Linkrocket.app
+```
+
+## 真机检查
+
+1. 确认启动、窗口缩放、深浅主题、键盘粘贴及二维码图片导入。退出后再次打开，确认钥匙串和配置恢复正常。
+2. 用自有测试节点验证实际出口、智能分流和断开后的恢复。将主窗口最小化，再恢复检查状态。
+3. 打开代理后关闭主窗口，确认进程退出、本地端口释放。再启动一次，确认可以重新连接。
+
+```sh
+lsof -nP -iTCP:17890 -sTCP:LISTEN
+```
+
+真机启动、Apple 系统验签、钥匙串授权、实际联网和第三方订阅均尚未验证。公开分发前请阅读项目根目录的许可说明。
+
+## 按芯片拆包
+
+以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
+
+```sh
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.0-macOS-Universal.zip --out build/mac-split
+```
+
+如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

@@ -7,7 +7,7 @@ enum Environment {
   prod,
   dev;
 
-  static const sentryDSN = String.fromEnvironment("sentry_dsn");
+  static const sentryDSN = "";
 
   // The commit this build was made from, 7 characters (the Makefile sets it); empty in a build
   // made without it, such as `flutter run`
@@ -33,7 +33,7 @@ enum Release {
 
   /// The app finds and installs its own updates only outside a store: a store updates its apps
   /// itself, and does not allow an app to offer another way.
-  bool get allowCustomUpdateChecker => this == general;
+  bool get allowCustomUpdateChecker => false;
 
   /// The release of this build: what it was built as, else what it runs as. An iOS app is updated
   /// by the store that installed it (or the way it was sideloaded), never by the app; an MSIX

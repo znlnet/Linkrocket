@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:hiddify/core/analytics/analytics_controller.dart';
 import 'package:hiddify/core/app_info/app_info_provider.dart';
@@ -39,6 +40,16 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async {
   NativeSplash.preserve(widgetsBinding);
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      const ['Linkrocket · Hiddify App v5.9.15'],
+      'Modified for Linkrocket on 2026-12-26. https://github.com/hiddify/hiddify-app\n\n'
+      '${await rootBundle.loadString("LICENSE.md")}',
+    );
+    yield LicenseEntryWithLineBreaks(const [
+      'Hiddify Core v5.9.15',
+    ], await rootBundle.loadString('hiddify-core/LICENSE.md'));
+  });
   // phase 1 — console and the in-memory history, before the folders are known
   logStart();
   FlutterError.onError = Logger.logFlutterError;

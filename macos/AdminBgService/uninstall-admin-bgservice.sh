@@ -4,8 +4,8 @@ set -euo pipefail
 # Removes the VPN service that install-admin-bgservice.sh installed:
 #   sudo "…/Resources/TunnelService/uninstall-tunnel-service.sh"
 
-task_destination="/Library/Application Support/Hiddify/AdminBgService/Hiddify.app"
-task_legacy="/Library/Application Support/Hiddify/TunnelService/Hiddify.app"
+task_destination="/Library/Application Support/Hiddify/AdminBgService/Linkrocket.app"
+task_legacy="/Library/Application Support/Hiddify/TunnelService/Linkrocket.app"
 
 if [[ "$(id -u)" != 0 ]]; then
   echo 'error: run this script with sudo.' >&2

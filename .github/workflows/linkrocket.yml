@@ -1,0 +1,78 @@
+name: Linkrocket test builds
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        description: Platform to build
+        options: [android, windows, macos, ios]
+        required: true
+        default: android
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ inputs.target == 'windows' && 'windows-latest' || inputs.target == 'android' && 'ubuntu-latest' || 'macos-latest' }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-java@v5
+        if: inputs.target == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+        with:
+          channel: stable
+          flutter-version: '3.38.5'
+      - name: Generate Dart sources
+        run: |
+          flutter pub get
+          dart run slang
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Check Linkrocket
+        run: |
+          dart analyze lib test/linkrocket
+          flutter test test/linkrocket
+      - name: Prepare pinned Hiddify Core
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == windows ]]; then
+            mkdir -p hiddify-core/bin
+            ver=$(cut -d= -f2 dependencies.properties | tr -d '\r\n')
+            curl -fL --retry 3 "https://github.com/hiddify/hiddify-core/releases/download/v$ver/hiddify-lib-windows-amd64.tar.gz" | tar xz -C hiddify-core/bin
+          elif [[ "$TARGET" == android ]]; then
+            python3 tool/build_android.py --prepare-core
+          else
+            make CHANNEL=prod "$TARGET-libs"
+          fi
+      - name: Build an internal Android APK
+        if: inputs.target == 'android'
+        run: flutter build apk --debug --target lib/main_prod.dart
+      - name: Build Windows x64
+        if: inputs.target == 'windows'
+        run: flutter build windows --release --target lib/main_prod.dart
+      - name: Compile macOS locally signed debug app
+        if: inputs.target == 'macos'
+        run: flutter build macos --debug --target lib/main_prod.dart
+      - name: Check iOS compilation without signing
+        if: inputs.target == 'ios'
+        run: flutter build ios --release --no-codesign --target lib/main_prod.dart
+      - name: Collect internal builds
+        if: inputs.target == 'windows' || inputs.target == 'android'
+        uses: actions/upload-artifact@v6
+        with:
+          name: Linkrocket-${{ inputs.target }}-test
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            build/app/outputs/flutter-apk/*debug.apk
+            build/windows/x64/runner/Release/

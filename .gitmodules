@@ -1,4 +1,6 @@
 [submodule "hiddify-core"]
 	path = hiddify-core
-	url = ssh://git@github.com/hiddify/hiddify-core
-	branch = v3
+	url = https://github.com/hiddify/hiddify-core.git
+[submodule "third_party/circle_flags"]
+	path = third_party/circle_flags
+	url = https://github.com/hiddify-com/flutter_circle_flags.git

@@ -10,7 +10,7 @@ HIDDIFY_APPEX_CODE_SIGN_ALLOWED = YES
 // Leaves out of the build all that asks for root: the administrator prompt that installs the VPN
 // service, and the command line modes the root service runs the app in.
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) HIDDIFY_APP_STORE
-DEVELOPMENT_TEAM = M7Q8ASP66Z
+DEVELOPMENT_TEAM =
 HIDDIFY_CODE_SIGN_STYLE = Manual
 HIDDIFY_CODE_SIGN_IDENTITY = Apple Distribution
 HIDDIFY_HOST_PROVISIONING_PROFILE = Hiddify macOS App Store

@@ -7,6 +7,25 @@ allprojects {
 }
 
 
+// Align the plugin build scripts with the Gradle and Kotlin versions used by the app.
+subprojects { child ->
+    if (child.name != "app") {
+        child.buildscript.configurations.configureEach {
+            resolutionStrategy.force "com.android.tools.build:gradle:8.11.1", "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0"
+        }
+    }
+    child.plugins.withId("com.android.library") {
+        child.androidComponents.finalizeDsl { dsl ->
+            dsl.compileSdk = 36
+            dsl.ndkVersion = "28.2.13676358"
+        }
+    }
+    if (child.name == "sentry_flutter") {
+        child.afterEvaluate {
+            child.android.kotlinOptions.languageVersion = "2.0"
+        }
+    }
+}
 rootProject.buildDir = '../build'
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"

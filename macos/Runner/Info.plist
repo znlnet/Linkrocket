@@ -11,7 +11,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>NSSystemExtensionUsageDescription</key>
-	<string>Hiddify uses a packet tunnel extension to provide VPN connectivity while the app is closed.</string>
+	<string>Linkrocket uses a packet tunnel extension to provide VPN connectivity while the app is closed.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

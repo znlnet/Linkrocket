@@ -1,255 +1,346 @@
-import 'package:dartx/dartx.dart';
+// Linkrocket, a modified Hiddify client. See LICENSE.md for the full terms.
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:gap/gap.dart';
-import 'package:hiddify/core/app_info/app_info_provider.dart';
-import 'package:hiddify/core/localization/translations.dart';
-import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
-import 'package:hiddify/features/home/widget/connection_button.dart';
-import 'package:hiddify/features/home/widget/local_proxy_hint.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hiddify/core/preferences/preferences_provider.dart';
+import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/core/theme/app_theme_mode.dart';
+import 'package:hiddify/core/theme/theme_preferences.dart';
+import 'package:hiddify/features/connection/model/connection_status.dart';
+import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/linkrocket/dashboard.dart';
+import 'package:hiddify/features/linkrocket/nodes.dart';
+import 'package:hiddify/features/linkrocket/qr.dart';
+import 'package:hiddify/features/profile/data/profile_data_providers.dart';
+import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
-import 'package:hiddify/features/profile/widget/profile_tile.dart';
-import 'package:hiddify/features/proxy/active/active_proxy_card.dart';
-import 'package:hiddify/features/proxy/active/active_proxy_delay_indicator.dart';
-import 'package:hiddify/gen/assets.gen.dart';
+import 'package:hiddify/features/profile/notifier/profile_notifier.dart';
+import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
+import 'package:hiddify/features/proxy/active/active_proxy_notifier.dart';
+import 'package:hiddify/features/proxy/overview/proxies_overview_notifier.dart';
+import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/stats/notifier/stats_notifier.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:sliver_tools/sliver_tools.dart';
 
-class HomePage extends HookConsumerWidget {
-  const HomePage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final t = ref.watch(translationsProvider).requireValue;
-    // final hasAnyProfile = ref.watch(hasAnyProfileProvider);
-    final activeProfile = ref.watch(activeProfileProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        // leading: (RootScaffold.stateKey.currentState?.hasDrawer ?? false) && showDrawerButton(context)
-        //     ? DrawerButton(
-        //         onPressed: () {
-        //           RootScaffold.stateKey.currentState?.openDrawer();
-        //         },
-        //       )
-        //     : null,
-        title: Row(
-          children: [
-            Assets.images.logo.svg(height: 24),
-            const Gap(8),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: t.common.appTitle),
-                  const TextSpan(text: " "),
-                  const WidgetSpan(child: AppVersionLabel(), alignment: PlaceholderAlignment.middle),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          // IconButton(
-          //     onPressed: () => const QuickSettingsRoute().push(context),
-          //     icon: const Icon(FluentIcons.options_24_filled),
-          //     material: (context, platform) => MaterialIconButtonData(
-          //           tooltip: t.config.quickSettings,
-          //         )),
-          // IconButton(
-          //     onPressed: () => const AddProfileRoute().push(context),
-          //     icon: const Icon(FluentIcons.add_circle_24_filled),
-          //     material: (context, platform) => MaterialIconButtonData(
-          //           tooltip: t.profile.add.buttonText,
-          //         )),
-          Semantics(
-            key: const ValueKey("profile_add_button"),
-            label: t.pages.profiles.add,
-            child: IconButton(
-              icon: Icon(Icons.add_rounded, color: theme.colorScheme.primary),
-              onPressed: () => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(),
-            ),
-          ),
-          const Gap(8),
-        ],
-      ),
-      // The sky and the map are drawn once into their own layer: a ripple or a label changing on
-      // the page no longer redraws the whole map image under it.
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          RepaintBoundary(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                // A sky behind the connect button, as at an eclipse: in dark mode a touch lighter round
-                // the button, fading to the theme's own dark; in light mode brightest there, a touch
-                // darker towards the edges. Both barely there, centred on where the button sits.
-                gradient: theme.brightness == Brightness.dark
-                    ? RadialGradient(
-                        center: const Alignment(0, -.15),
-                        radius: .85,
-                        colors: [
-                          Colors.white.withValues(alpha: .045),
-                          Colors.white.withValues(alpha: .015),
-                          Colors.white.withValues(alpha: 0),
-                        ],
-                        stops: const [0, .45, 1],
-                      )
-                    : RadialGradient(
-                        center: const Alignment(0, -.15),
-                        radius: 1.1,
-                        colors: [
-                          Colors.white.withValues(alpha: .55),
-                          Colors.white.withValues(alpha: 0),
-                          Colors.black.withValues(alpha: .045),
-                        ],
-                        stops: const [0, .5, 1],
-                      ),
-                image: DecorationImage(
-                  image: const AssetImage('assets/images/world_map.png'), // Replace with your image path
-                  fit: BoxFit.cover,
-                  opacity: 0.09,
-                  colorFilter: theme.brightness == Brightness.dark
-                      ? ColorFilter.mode(Colors.white.withValues(alpha: .15), BlendMode.srcIn) //
-                      : ColorFilter.mode(
-                          Colors.grey.withValues(alpha: 1),
-                          BlendMode.srcATop,
-                        ), // Apply white tint in dark mode
-                ),
-              ),
-            ),
-          ),
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 600, // Set the maximum width here
-                  ),
-                  // The page does not move under the finger: no bounce (iOS) or stretch (Android) when it
-                  // fits the screen. It still scrolls, without them, when it does not (a small screen or a
-                  // large font).
-                  child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-                    child: CustomScrollView(
-                      physics: const ClampingScrollPhysics(),
-                      slivers: [
-                        // switch (activeProfile) {
-                        // AsyncData(value: final profile?) =>
-                        MultiSliver(
-                          children: [
-                            // const Gap(100),
-                            switch (activeProfile) {
-                              AsyncData(value: final profile?) => ProfileTile(
-                                profile: profile,
-                                isMain: true,
-                                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                              ),
-                              _ => const Text(""),
-                            },
-                            const SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [ConnectionButton(), ActiveProxyDelayIndicator()],
-                                    ),
-                                  ),
-                                  ActiveProxyFooter(),
-                                  Gap(32),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        // AsyncData() => switch (hasAnyProfile) {
-                        //     AsyncData(value: true) => const EmptyActiveProfileHomeBody(),
-                        //     _ => const EmptyProfilesHomeBody(),
-                        //   },
-                        // AsyncError(:final error) => SliverErrorBodyPlaceholder(t.presentShortError(error)),
-                        // _ => const SliverToBoxAdapter(),
-                        // },
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (ref.watch(hasAnyProfileProvider).value ?? false)
-                Positioned(
-                  right: 0,
-                  left: 0,
-                  bottom: 0,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    // tabs of either height stand on the bottom edge
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      // in proxy mode, a smaller tab beside this one on how to point apps at the proxy
-                      const Flexible(child: LocalProxyHint()),
-                      Material(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(16),
-                          topRight: Radius.circular(16),
-                        ),
-                        child: InkWell(
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(16),
-                            topRight: Radius.circular(16),
-                          ),
-                          onTap: () => ref.read(bottomSheetsNotifierProvider.notifier).showQuickSettings(),
-                          child: Container(
-                            height: 32,
-                            padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(t.pages.home.quickSettings),
-                                const Gap(4),
-                                const Icon(Icons.arrow_drop_up_rounded, size: 16),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
+/// Key this cache by profile revision, not connection ticks. Read the same
+/// normalized files as Hiddify's editor. No raw configuration in preferences.
+final _offlineNodes = FutureProvider.autoDispose.family<List<RocketNode>, ProfileEntity>((ref, profile) async {
+  final repo = await ref.watch(profileRepositoryProvider.future);
+  final source = profile is RemoteProfileEntity ? profile.name : '';
+  final id = profile.id;
+  final raw = (await repo.getRawConfig(id).run()).getOrElse((_) => '');
+  var list = await _parse(id, source, raw);
+  if (list.isEmpty) {
+    final built = (await repo.generateConfig(id).run()).getOrElse((_) => '');
+    list = await _parse(id, source, built);
   }
+  return list.isEmpty ? [RocketNode(id, profile.name, source, '', isFallback: true)] : list;
+});
+Future<List<RocketNode>> _parse(String id, String source, String raw) =>
+    Isolate.run(() => indexProfile(id, source, raw));
+
+class HomePage extends ConsumerStatefulWidget {
+  const HomePage({super.key});
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class AppVersionLabel extends HookConsumerWidget {
-  const AppVersionLabel({super.key});
+class _HomePageState extends ConsumerState<HomePage> {
+  static const starKey = 'linkrocket.starred.v1';
+  final stars = <String>{};
+  DateTime? start;
+  RocketNode? pending;
+  Timer? timeout;
+  bool switching = false;
+  bool sent = false;
+  @override
+  void initState() {
+    super.initState();
+    stars.addAll(ref.read(sharedPreferencesProvider).requireValue.getStringList(starKey) ?? []);
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(translationsProvider).requireValue;
-    final theme = Theme.of(context);
+  void dispose() {
+    timeout?.cancel();
+    super.dispose();
+  }
 
-    final version = ref.watch(appInfoProvider).requireValue.presentVersion;
-    if (version.isBlank) return const SizedBox();
+  void toast(String s) {
+    if (mounted) notice(context, s);
+  }
 
-    return Semantics(
-      label: t.common.version,
-      button: false,
-      child: Container(
-        decoration: BoxDecoration(color: theme.colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(4)),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-        child: Text(
-          version,
-          textDirection: TextDirection.ltr,
-          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSecondaryContainer),
+  void pin(RocketNode n) {
+    setState(() {
+      if (!stars.add(n.id)) stars.remove(n.id);
+    });
+    ref.read(sharedPreferencesProvider).requireValue.setStringList(starKey, stars.toList());
+  }
+
+  Future<String?> scan() async {
+    if (Platform.isAndroid || Platform.isIOS) return ref.read(dialogNotifierProvider.notifier).showQrScanner();
+    final image = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
+    final bytes = image?.files.single.bytes;
+    if (bytes == null) return null;
+    return Isolate.run(() => decodeQrFile(bytes));
+  }
+
+  Future<bool> add(RocketImport data) async {
+    if (switching || ref.read(addProfileNotifierProvider).isLoading) return false;
+    if (ref.read(activeProfileProvider).valueOrNull != null && ref.read(serviceRunningProvider)) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('切换配置？'),
+          content: const Text('导入后将激活新配置，当前连接可能短暂中断。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('继续')),
+          ],
         ),
-      ),
+      );
+      if (!mounted || ok != true) return false;
+    }
+    final notifier = ref.read(addProfileNotifierProvider.notifier);
+    if (data.remote) {
+      await notifier.addManual(
+        url: data.text,
+        userOverride: UserOverride(
+          name: data.name.isEmpty ? null : data.name,
+          updateInterval: data.interval > 0 ? data.interval : null,
+          isAutoUpdateDisable: data.interval == 0,
+        ),
+      );
+    } else {
+      await notifier.addClipboard(data.text);
+    }
+    if (!mounted) return false;
+    final saved = ref.read(addProfileNotifierProvider).valueOrNull != null;
+    if (saved) clearPick();
+    return saved;
+  }
+
+  void clearPick() {
+    timeout?.cancel();
+    pending = null;
+    sent = false;
+  }
+
+  void expirePick() {
+    timeout?.cancel();
+    timeout = Timer(const Duration(seconds: 15), () {
+      if (!mounted || pending == null) return;
+      setState(clearPick);
+      toast('核心未确认所选节点，请检查当前连接');
+    });
+  }
+
+  Future<void> waitUntil(bool Function() ready) async {
+    final until = DateTime.now().add(const Duration(seconds: 15));
+    while (mounted && !ready()) {
+      if (DateTime.now().isAfter(until)) throw TimeoutException('状态未更新');
+      await Future<void>.delayed(const Duration(milliseconds: 75));
+    }
+  }
+
+  Future<void> choose(RocketNode n) async {
+    if (switching || ref.read(connectionNotifierProvider).valueOrNull?.isSwitching == true) {
+      toast('正在切换，请稍候');
+      return;
+    }
+    final cross = ref.read(activeProfileProvider).valueOrNull?.id != n.profile;
+    final live = ref.read(serviceRunningProvider);
+    final ctrl = ref.read(connectionNotifierProvider.notifier);
+    setState(() {
+      switching = true;
+      clearPick();
+    });
+    try {
+      // Avoid issuing a pick against the previous subscription when two
+      // subscriptions use identical tags. Wait for the native stop event.
+      if (cross && live) {
+        await ctrl.toggleConnection();
+        await waitUntil(() => ref.read(connectionNotifierProvider).valueOrNull is Disconnected);
+        if (!mounted) return;
+      }
+      if (cross) {
+        await ref.read(profilesNotifierProvider.notifier).selectActiveProfile(n.profile);
+        await waitUntil(() => ref.read(activeProfileProvider).valueOrNull?.id == n.profile);
+        if (!mounted) return;
+        ref.invalidate(proxiesOverviewNotifierProvider);
+      }
+      if (!n.isFallback) pending = n;
+      if (live) expirePick();
+      if (cross && live) await ctrl.toggleConnection();
+    } catch (_) {
+      clearPick();
+      toast('无法切换配置，请检查节点和连接状态');
+    } finally {
+      if (mounted) setState(() => switching = false);
+    }
+  }
+
+  Future<void> applyPick() async {
+    final node = pending;
+    if (!mounted || node == null || sent || switching || !ref.read(serviceRunningProvider)) return;
+    final group = ref.read(proxiesOverviewNotifierProvider).valueOrNull;
+    if (group == null || ref.read(activeProfileProvider).valueOrNull?.id != node.profile) return;
+    if (!group.items.any((o) => o.tag == node.tag && !o.isGroup)) return;
+    sent = true;
+    try {
+      if (group.selected != node.tag) {
+        await ref.read(proxiesOverviewNotifierProvider.notifier).changeProxy(group.tag, node.tag);
+      }
+      if (mounted && identical(pending, node)) {
+        if (ref.read(proxiesOverviewNotifierProvider).valueOrNull?.selected != node.tag) toast('切换未成功，仍显示实际连接');
+        setState(clearPick);
+      }
+    } catch (_) {
+      if (mounted && identical(pending, node)) {
+        setState(clearPick);
+        toast('切换失败');
+      }
+    }
+  }
+
+  Future<void> toggle() async {
+    if (switching) return;
+    final before = ref.read(connectionNotifierProvider).valueOrNull;
+    if (before == null && !ref.read(connectionNotifierProvider).hasError) {
+      toast('正在初始化连接服务');
+      return;
+    }
+    if (before is Disconnected && pending != null) sent = false;
+    await ref.read(connectionNotifierProvider.notifier).toggleConnection();
+  }
+
+  Future<void> refresh(ProfileEntity profile) async {
+    if (profile is! RemoteProfileEntity) return;
+    final p = updateProfileNotifierProvider(profile.id);
+    await ref.read(p.notifier).updateProfile(profile);
+    if (mounted && !ref.read(p).hasError) {
+      ref.invalidate(_offlineNodes(profile));
+      toast('订阅已更新');
+    }
+  }
+
+  Future<void> remove(ProfileEntity profile) async {
+    try {
+      await ref.read(profilesNotifierProvider.notifier).deleteProfile(profile);
+      if (!mounted) return;
+      if (pending?.profile == profile.id) clearPick();
+      stars.removeWhere((k) => k.startsWith('["${profile.id}",'));
+      await ref.read(sharedPreferencesProvider).requireValue.setStringList(starKey, stars.toList());
+    } catch (_) {
+      toast('移除失败');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = ref.watch(profilesNotifierProvider);
+    final profiles = data.valueOrNull ?? <ProfileEntity>[];
+    final active = ref.watch(activeProfileProvider).valueOrNull;
+    final conn = ref.watch(connectionNotifierProvider);
+    final status = conn.valueOrNull;
+    final running = status?.isRunning ?? false;
+    final group = ref.watch(proxiesOverviewNotifierProvider).valueOrNull;
+    final live = ref.watch(activeProxyNotifierProvider).valueOrNull;
+    final stats = ref.watch(statsNotifierProvider).valueOrNull;
+    final busy = ref.watch(addProfileNotifierProvider).isLoading;
+    ref.listen(connectionNotifierProvider, (prev, next) {
+      if (next.valueOrNull is Disconnected) {
+        timeout?.cancel();
+        sent = false;
+      }
+      if (next.valueOrNull?.isRunning == true && prev?.valueOrNull?.isRunning != true && pending != null) expirePick();
+    });
+    if (status is Connected) start ??= DateTime.now();
+    if (!running) start = null;
+    final phase = switch (status) {
+      Connected() => Phase.connected,
+      Waiting() => Phase.waiting,
+      NoAvailableProxies() => Phase.unreachable,
+      HotReloading() => Phase.reloading,
+      Connecting() => Phase.starting,
+      Disconnecting() => Phase.stopping,
+      Disconnected(connectionFailure: final _?) => Phase.failed,
+      _ => conn.hasError ? Phase.failed : Phase.idle,
+    };
+    final nodes = <RocketNode>[];
+    final sources = <SourceInfo>[];
+    var loading = data.isLoading;
+    for (final p in profiles) {
+      final offline = ref.watch(_offlineNodes(p));
+      loading = loading || offline.isLoading;
+      final rows = <String, RocketNode>{for (final n in offline.valueOrNull ?? <RocketNode>[]) n.tag: n};
+      if (p.id == active?.id && running && group != null) {
+        if (group.items.any((o) => !o.isGroup)) rows.removeWhere((_, n) => n.isFallback);
+        for (final o in group.items) {
+          if (o.isGroup || o.tag.isEmpty || o.tag.contains('://') || ['direct', 'dns', 'block'].contains(o.type)) {
+            continue;
+          }
+          rows[o.tag] = RocketNode(
+            p.id,
+            o.tag,
+            p is RemoteProfileEntity ? p.name : '',
+            o.type,
+            ms: o.urlTestDelay,
+            flag: o.ipinfo.countryCode,
+          );
+        }
+      }
+      nodes.addAll(rows.values);
+      sources.add((id: p.id, name: p.name, remote: p is RemoteProfileEntity, count: rows.length));
+    }
+    final current = nodes.where((n) => n.profile == active?.id);
+    final desired = pending?.profile == active?.id ? pending : null;
+    if (desired != null && running && !sent && !switching && group != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) applyPick();
+      });
+    }
+    final node = running
+        ? current.where((n) => n.tag == group?.selected).firstOrNull ??
+              current.where((n) => n.tag == live?.tag).firstOrNull
+        : current.where((n) => n.tag == desired?.tag).firstOrNull ?? (current.length == 1 ? current.firstOrNull : null);
+    final display =
+        node ?? (active == null ? null : RocketNode(active.id, '${active.name} · 自动选择', '', '', isFallback: true));
+    return RocketView(
+      phase: phase,
+      nodes: nodes,
+      sources: sources,
+      selected: display,
+      stars: stars,
+      when: start,
+      down: stats?.downlink.toInt() ?? 0,
+      up: stats?.uplink.toInt() ?? 0,
+      smart: ref.watch(ConfigOptions.rocketSmart),
+      theme: ref.watch(themePreferencesProvider).flutterThemeMode,
+      setSmart: (val) => ref.read(ConfigOptions.rocketSmart.notifier).update(val),
+      setTheme: (val) =>
+          ref.read(themePreferencesProvider.notifier).changeThemeMode(AppThemeMode.values.byName(val.name)),
+      scan: scan,
+      add: add,
+      choose: choose,
+      toggle: toggle,
+      favorite: pin,
+      loading: loading,
+      busy: switching || busy || sent,
+      ping: () {
+        if (group == null) {
+          toast('正在读取当前配置');
+          return;
+        }
+        ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(group.tag);
+      },
+      refresh: (id) => refresh(profiles.firstWhere((p) => p.id == id)),
+      remove: (id) => remove(profiles.firstWhere((p) => p.id == id)),
+      mobileCamera: Platform.isAndroid || Platform.isIOS,
+      advanced: () => context.go('/settings'),
     );
   }
 }
