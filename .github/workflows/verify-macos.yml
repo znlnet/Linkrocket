@@ -1,6 +1,9 @@
 name: Check published Linkrocket on macOS
 on:
   workflow_dispatch:
+  push:
+    branches: [linkrocket]
+    paths: [.github/workflows/verify-macos.yml]
   workflow_run:
     workflows: [Release Linkrocket for macOS]
     types: [completed]
@@ -18,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15-intel]
+        os: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
