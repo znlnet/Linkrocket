@@ -49,6 +49,15 @@ def main(sdk):
                 if v:
                     feed = site/f'{v-1}.xml'
                     identity.write_feed(sdk,bundle,version,version,base+archive.name,archive,feed)
+                    bad_zip = root/'corrupt.zip'
+                    bad_zip.write_bytes(archive.read_bytes() + b'changed')
+                    signature = identity.tool(sdk, '-p', archive)
+                    try:
+                        identity.tool(sdk, '--verify', bad_zip, signature)
+                    except ValueError:
+                        print('Rejected modified archive', flush=True)
+                    else:
+                        raise RuntimeError('accepted altered archive')
                     bad = root/'corrupt.xml'
                     bad.write_bytes(feed.read_bytes().replace(b'Linkrocket',b'Unexpected'))
                     try:

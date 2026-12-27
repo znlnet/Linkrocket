@@ -3,7 +3,6 @@ import base64
 import contextlib
 from datetime import datetime, timezone
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -72,7 +71,9 @@ class Identity:
         # Only this disposable CI keychain receives the code signing identity.
         # Do not install a root certificate or change user trust settings.
         with tempfile.TemporaryDirectory() as temp:
-            kc = Path(temp)/'release.keychain-db'
+            kc = Path(temp).resolve()/'release.keychain-db'
+            before = subprocess.check_output(['security', 'list-keychains', '-d', 'user'], text=True)
+            previous = [line.strip().strip('"') for line in before.splitlines() if line.strip()]
             p12 = Path(temp)/'identity.p12'
             password = secrets.token_hex(32)
             encryption = (ser.PrivateFormat.PKCS12.encryption_builder().kdf_rounds(50000)
@@ -81,19 +82,26 @@ class Identity:
             p12.write_bytes(pkcs12.serialize_key_and_certificates(b'Linkrocket', self.key, self.cert, None, encryption))
             run('security','create-keychain','-p',password,kc)
             try:
+                # SecIdentity also consults the user's keychain search list
+                # when locating the private key for a signing certificate.
+                run('security', 'list-keychains', '-d', 'user', '-s', kc, *previous)
                 run('security','unlock-keychain','-p',password,kc)
                 run('security','import',p12,'-k',kc,'-P',password,'-T','/usr/bin/codesign')
                 p12.unlink()
                 run('security','set-key-partition-list','-S','apple-tool:,apple:,codesign:',
                     '-s','-k',password,kc,stdout=subprocess.DEVNULL)
+                run('security', 'find-identity', '-p', 'codesigning', kc)
                 yield kc
             finally:
-                run('security','delete-keychain',kc)
+                try:
+                    run('security', 'list-keychains', '-d', 'user', '-s', *previous)
+                finally:
+                    run('security','delete-keychain',kc)
 
     def sign(self, keychain, target):
         # The SHA-1 fingerprint here is the identifier accepted by codesign.
         run('codesign','--force','--timestamp=none','--keychain',keychain,
-            '--sign', self.cert.fingerprint(hashes.SHA1()).hex(),target)
+            '--sign', self.cert.fingerprint(hashes.SHA1()).hex().upper(),target)
 
     def tool(self, sdk, *args):
         # Sparkle accepts a base64 seed on stdin. Never use a CLI secret or log it.
