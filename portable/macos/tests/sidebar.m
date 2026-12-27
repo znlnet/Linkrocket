@@ -9,10 +9,14 @@ static BOOL requestedAnimation;
 static unsigned resizeCalls;
 static BOOL exerciseAnimation;
 static double lastDuration;
-static unsigned intermediateFrames;
+static unsigned intermediateFrames, timingRequests;
 @interface TestWindow : RocketWindow
 @end
 @implementation TestWindow
+- (double)animationResizeTime:(NSRect)frame {
+    ++timingRequests;
+    return [super animationResizeTime:frame];
+}
 - (void)setFrame:(NSRect)frame display:(BOOL)display animate:(BOOL)animate {
     ++resizeCalls;
     requestedAnimation=animate;
@@ -35,11 +39,15 @@ static void waitForTitle(NSString *expected) {
     }
 }
 
-int main(void) {
+@interface SidebarTest : NSObject<NSApplicationDelegate>
+@end
+@implementation SidebarTest
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    [self performSelector:@selector(exerciseWindow) withObject:nil afterDelay:0];
+}
+- (void)exerciseWindow {
     @autoreleasepool {
-        app=[NSApplication sharedApplication];
-        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
-        [app finishLaunching];
+        assert([app isRunning]);
         NSRect screen=[[NSScreen mainScreen] visibleFrame];
         assert(screen.size.width>=790);
         NSRect frame=NSMakeRect(0,0,MIN(960,screen.size.width),540);
@@ -55,6 +63,7 @@ int main(void) {
         [window setContentView:view];
         [window center];
         [window makeKeyAndOrderFront:nil];
+        [app activateIgnoringOtherApps:YES];
         endpoint=[NSURL URLWithString:@"about:blank"];
         [view loadHTMLString:@"<script>"
               "function send(name){window.webkit.messageHandlers.linkrocketSidebar.postMessage(name)"
@@ -81,7 +90,10 @@ int main(void) {
                original.size.width,compact.size.width,[window frame].size.width,motion);
         // Use the same messages with native animation enabled. Do not
         // depend on a particular frame rate or a precise wall-clock time.
+        printf("Application running=%d, active=%d, window visible=%d, reduce motion=%d\n",
+               [app isRunning],[app isActive],[window isVisible],!motion);
         exerciseAnimation=YES;
+        timingRequests=0;
         id observer=[[NSNotificationCenter defaultCenter]
             addObserverForName:NSWindowDidResizeNotification object:window queue:nil
             usingBlock:^(NSNotification *note) {
@@ -98,7 +110,19 @@ int main(void) {
         [[NSNotificationCenter defaultCenter] removeObserver:observer];
         printf("Animated frame changes: shrink %.3fs, restore %.3fs, intermediate notifications %u\n",
                collapseTime,lastDuration,intermediateFrames);
+        printf("AppKit animation duration requests: %u\n",timingRequests);
         [window orderOut:nil];
+        exit(0);
     }
-    return 0;
+}
+@end
+
+int main(void) {
+    @autoreleasepool {
+        app=[NSApplication sharedApplication];
+        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        [app setDelegate:[SidebarTest new]];
+        [app run];
+    }
+    return 1;
 }
