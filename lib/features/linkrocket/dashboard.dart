@@ -269,6 +269,8 @@ class _RocketViewState extends State<RocketView> {
                             if (wide)
                               Text(switch (widget.systemProxy) {
                                 'active' => '系统网页代理已开启',
+                                'paused' => '已暂停节点，流量直连',
+                                'held' => '已保持系统代理，断开将直连',
                                 'auto' => '连接时自动设置系统代理',
                                 'local' => '仅本地代理',
                                 _ => '仅代理已配置的应用',
@@ -427,13 +429,13 @@ class _RocketViewState extends State<RocketView> {
     final n = widget.selected;
     final p = widget.phase;
     final label = switch (p) {
-      Phase.idle => '未连接',
+      Phase.idle => widget.systemProxy == 'paused' ? '已暂停 · 直连' : '未连接',
       Phase.starting => '连接中',
       Phase.stopping => '正在断开',
       Phase.connected =>
         widget.proxyWindow == null
             ? '已连接'
-            : widget.systemProxy == 'active'
+            : (widget.systemProxy == 'active' || widget.systemProxy == 'held')
             ? '系统代理已启动'
             : '本地代理已启动',
       Phase.failed => '连接失败',

@@ -206,6 +206,50 @@ func downloadWith(ctx context.Context, link string, transport http.RoundTripper)
 	}
 	return b, nil
 }
+
+// VLESS links from some providers specify a WebSocket Host on a numeric
+// edge but omit sni. The parser then uses the IP as the certificate name.
+// Normalize only unambiguous TLS links before parsing. Never override sni,
+// weaken certificate validation, or use an HTTP Host as a REALITY identity.
+func normalizeTLSName(link string, u *url.URL) string {
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || q.Get("security") != "tls" || q.Has("sni") {
+		return link
+	}
+	name := ""
+	for key, values := range q {
+		if strings.EqualFold(key, "sni") || strings.EqualFold(key, "serverName") {
+			if len(values) != 1 || name != "" {
+				return link
+			}
+			name = values[0]
+			if name == "" {
+				return link
+			}
+		}
+	}
+	if name == "" && q.Get("type") == "ws" && net.ParseIP(u.Hostname()) != nil && len(q["host"]) == 1 {
+		name = q.Get("host")
+		if host, port, err := net.SplitHostPort(name); err == nil {
+			n, e := strconv.Atoi(port)
+			if e != nil || n < 1 || n > 65535 {
+				return link
+			}
+			name = host
+		}
+	}
+	name = strings.ToLower(strings.TrimSuffix(name, "."))
+	if !strings.Contains(name, ".") || !domainName(name) || strings.Trim(name, "0123456789.") == "" {
+		return link
+	}
+	// Preserve escaped WebSocket paths, ordering, and the original fragment.
+	head, fragment, tag := strings.Cut(link, "#")
+	head += "&sni=" + url.QueryEscape(name)
+	if tag {
+		return head + "#" + fragment
+	}
+	return head
+}
 func links(data []byte, remote bool) ([]byte, error) {
 	s := trimText(string(data))
 	if remote {
@@ -259,7 +303,7 @@ func links(data []byte, remote bool) ([]byte, error) {
 		if len(lines) >= maxNodes {
 			return nil, errors.New("单次最多支持 512 个节点")
 		}
-		lines = append(lines, l)
+		lines = append(lines, normalizeTLSName(l, u))
 	}
 	if scanner.Err() != nil || len(lines) == 0 {
 		return nil, invalid

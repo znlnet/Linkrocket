@@ -56,7 +56,7 @@ class _PreferencesState extends State<_Preferences> {
         const SizedBox(height: 6),
         Text(
           v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS
-              ? '连接时默认启用当前网络的 HTTP 和 HTTPS 代理，断开时恢复。可在菜单栏取消「自动设置系统代理」。仅支持使用系统代理的应用，不创建 VPN。关闭窗口后仍在运行。'
+              ? '连接时默认设置系统网页代理，普通断开时恢复。菜单栏可先「检测当前节点」，或用「仅用代理浏览器」避免修改网络。选择「本次运行保持系统代理」后，断开会切为直连，退出时恢复系统设置。此版本不会创建 VPN。'
               : '启动后可打开独立的代理浏览器，或在其他应用中填写上方地址。系统代理保持不变。关闭控制窗口会停止代理。',
           style: face(13, FontWeight.w400, hint(c)),
         ),
@@ -155,7 +155,7 @@ class _PreferencesState extends State<_Preferences> {
       Divider(color: line(c), height: 28),
       Text(
         v.proxyWindow != null
-            ? 'Linkrocket ${v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS ? '0.2.3' : '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
+            ? 'Linkrocket ${v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS ? '0.2.4' : '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
             : v.demo
             ? 'Linkrocket 交互预览 · 网络状态和数据均为模拟，关闭后重置。'
             : 'Linkrocket · 基于 Hiddify 5.9.15 · 许可含附加条款',

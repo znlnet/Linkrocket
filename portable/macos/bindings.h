@@ -175,6 +175,7 @@ extern int32_t AuthorizationFree(AuthorizationRef,uint32_t);
 extern void CFRelease(const void*);
 extern const void *SCDynamicStoreCopyValue(void*,CFStringRef);
 extern CFDictionaryRef SCDynamicStoreCopyProxies(void*);
+extern SCPreferencesRef SCPreferencesCreate(void*,CFStringRef,CFStringRef);
 extern SCPreferencesRef SCPreferencesCreateWithAuthorization(void*,CFStringRef,CFStringRef,AuthorizationRef);
 extern unsigned char SCPreferencesLock(SCPreferencesRef,unsigned char);
 extern unsigned char SCPreferencesUnlock(SCPreferencesRef);

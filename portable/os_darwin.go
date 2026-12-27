@@ -72,7 +72,7 @@ func openProxyBrowser(dir string) error {
 			if st, err := os.Stat(binary); err != nil || !st.Mode().IsRegular() {
 				continue
 			}
-			cmd := exec.Command(binary, "--user-data-dir="+filepath.Join(filepath.Dir(dir), "Browser"), "--no-first-run", "--no-default-browser-check", "--proxy-server=http://"+proxyAddr, "--new-window", "about:blank")
+			cmd := exec.Command(binary, "--user-data-dir="+filepath.Join(filepath.Dir(dir), "BrowserSOCKS"), "--no-first-run", "--no-default-browser-check", "--disable-quic", "--proxy-server=socks5://"+proxyAddr, "--new-window", "about:blank")
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			if err := cmd.Start(); err == nil {
 				go cmd.Wait()

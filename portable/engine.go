@@ -18,6 +18,9 @@ import (
 const proxyAddr = "127.0.0.1:17890"
 
 func engineConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string) ([]byte, error) {
+	return buildConfig(n, c, port, capture, book, labels, false)
+}
+func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string, diagnostic bool) ([]byte, error) {
 	var ob object
 	if json.Unmarshal(n.Raw, &ob) != nil || ob["protocol"] != "vless" {
 		return nil, invalid
@@ -75,6 +78,13 @@ func engineConfig(n Node, c Config, port int, capture bool, book *preset, labels
 	if capture {
 		log = object{"loglevel": "warning", "access": "", "error": "none", "dnsLog": false}
 	}
+	if diagnostic {
+		// Dedicated loopback instance. A test must never pass through a direct
+		// rule (including private DNS answers), a policy group, or another node.
+		outbounds = []object{ob}
+		route = object{"domainStrategy": "AsIs", "rules": []object{}}
+		log = object{"loglevel": "info", "access": "none", "error": "", "dnsLog": false}
+	}
 	return json.Marshal(object{
 		"log":       log,
 		"inbounds":  []object{{"tag": "client", "protocol": "mixed", "listen": "127.0.0.1", "port": port, "settings": object{"udp": false}}},
@@ -105,13 +115,17 @@ type Engine struct {
 }
 
 func (a *App) startEngine(c Config) (*Engine, error) {
+	return a.startOn(c, proxyAddr, nil, false)
+}
+
+func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly bool) (*Engine, error) {
 	t := a.t
 	node := c.current()
 	if node == nil {
 		return nil, invalid
 	}
 	n := *node
-	front, e := net.Listen("tcp4", proxyAddr)
+	front, e := net.Listen("tcp4", bind)
 	if e != nil {
 		return nil, errors.New("本机 17890 端口已被占用，请关闭其他代理实例")
 	}
@@ -128,13 +142,26 @@ func (a *App) startEngine(c Config) (*Engine, error) {
 	addr := inner.Addr().(*net.TCPAddr)
 	inner.Close()
 	labels := map[string]string{"selected": displayName(n.Name, n.Host)}
-	b, e := engineConfig(n, c, addr.Port, a.recording, a.book, labels)
+	var b []byte
+	if directOnly {
+		// Explicit session hold uses no subscription, no node and no access logs.
+		b, e = json.Marshal(object{
+			"log":       object{"loglevel": "none", "access": "none", "error": "none"},
+			"inbounds":  []object{{"protocol": "mixed", "listen": "127.0.0.1", "port": addr.Port, "settings": object{"udp": false}}},
+			"outbounds": []object{{"protocol": "freedom", "tag": "direct"}},
+		})
+	} else {
+		b, e = buildConfig(n, c, addr.Port, a.recording, a.book, labels, diagnostics != nil)
+	}
 	if e != nil {
 		return nil, e
 	}
 	cmd := exec.Command(t.Engine, "run", "-format", "json", "-c", "stdin:")
 	cmd.Stdin = bytes.NewReader(b)
-	if a.recording {
+	if diagnostics != nil {
+		cmd.Stdout = diagnostics
+		cmd.Stderr = diagnostics
+	} else if a.recording && !directOnly {
 		cmd.Stdout = &accessWriter{activity: &a.activity, labels: labels}
 	}
 	cmd.Dir = t.Assets

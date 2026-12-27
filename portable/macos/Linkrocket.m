@@ -151,7 +151,7 @@ static NSMenuItem *groupItem;
 static id menuHost;
 static BOOL pending;
 static int menuFlags = -1;
-enum { Running = 1, Selected = 2, Legacy = 4, Smart = 8 };
+enum { Running = 1, Selected = 2, Legacy = 4, Smart = 8, Paused = 16, Hold = 32 };
 
 static void messageBox(NSString *title, NSString *detail) {
     [app activateIgnoringOtherApps:YES];
@@ -164,26 +164,48 @@ static void messageBox(NSString *title, NSString *detail) {
 
 #include "SystemProxy.h"
 #include "RocketIcon.h"
-static NSMenuItem *autoItem,*recoverItem;
+static NSMenuItem *autoItem,*recoverItem,*testItem,*quickItem,*holdItem;
+static BOOL testing;
+static BOOL agree(NSString *title, NSString *detail, NSString *action) {
+    [app activateIgnoringOtherApps:YES];
+    NSAlert *alert=[NSAlert new];
+    [alert setMessageText:title];
+    [alert setInformativeText:detail];
+    [alert addButtonWithTitle:@"取消"];
+    [alert addButtonWithTitle:action];
+    NSInteger result=[alert runModal];
+    [alert release];
+    return result==1001 && !quitting;
+}
 static void updateStatus(void) {
     BOOL ready=menuFlags>=0;
     BOOL running=ready && (menuFlags & Running);
     BOOL selected=ready && (menuFlags & Selected);
+    BOOL paused=ready && (menuFlags & Paused);
+    BOOL hold=ready && (menuFlags & Hold);
+    BOOL effective=effectiveProxy();
     NSString *state=@"Linkrocket · 正在启动";
     if (ready) {
         state=running ? ((menuFlags & Smart) ? @"本机代理运行中 · 智能分流" : @"本机代理运行中 · 全局代理")
                       : @"Linkrocket · 本机代理已停止";
     }
-    if (pending) state=@"Linkrocket · 正在处理…";
-    if (running && applied && !pending) state=(menuFlags & Smart) ? @"系统网页代理 · 智能分流" : @"系统网页代理 · 全局代理";
+
+    if (running && effective && !pending) state=(menuFlags & Smart) ? @"系统网页代理 · 智能分流" : @"系统网页代理 · 全局代理";
+    if (running && applied && !effective) state=@"系统代理未生效 · 仅本机";
+    if (paused) state=@"节点已暂停 · 流量直连";
+    if (pending) state=testing ? @"正在检测节点 HTTPS…" : @"Linkrocket · 正在处理…";
     static char reported;
-    char status=applied && running ? 'y' : automaticProxy() && !running ? 'a' : 'n';
+    char status=effective && (running || paused) ? 'y' : automaticProxy() && !running && !paused ? 'a' : 'n';
     if (ready && !quitting && status!=reported && write(controlFD,&status,1)==1) reported=status;
     [summaryItem setTitle:state];
     [autoItem setState:automaticProxy() ? 1 : 0];
-    [autoItem setEnabled:ready && !pending && !changing];
-    [recoverItem setHidden:!ready || !lastProxy() || (running && applied && automaticProxy())];
-    [toggleItem setTitle:running ? @"断开连接" : (selected ? @"连接当前节点" : @"打开窗口添加节点…")];
+    [autoItem setEnabled:ready && !pending && !changing && !hold];
+    [holdItem setState:hold ? 1 : 0];
+    [holdItem setEnabled:ready && !pending && !changing && (hold || (running && effective))];
+    [testItem setEnabled:selected && !pending && !changing];
+    [quickItem setEnabled:selected && !running && !paused && !pending && !changing && !lastProxy()];
+    [recoverItem setHidden:!ready || !lastProxy() || ((running || paused) && applied && automaticProxy())];
+    [toggleItem setTitle:paused ? @"恢复节点代理" : running ? (hold ? @"暂停节点并直连" : @"断开连接") : (selected ? @"连接当前节点" : @"打开窗口添加节点…")];
     [toggleItem setEnabled:ready && !pending];
     [browserItem setEnabled:running && !pending];
     [nodesItem setEnabled:selected && !pending];
@@ -213,6 +235,8 @@ static void installStatusItem(id host) {
     [menu addItem:[NSMenuItem separatorItem]];
     entry(menu,@"显示主窗口",@selector(showWindow:),host);
     toggleItem=entry(menu,@"启动本机代理",@selector(toggleProxy:),host);
+    testItem=entry(menu,@"检测当前节点…",@selector(testNode:),host);
+    quickItem=entry(menu,@"仅用代理浏览器…",@selector(quickBrowser:),host);
     menuHost=host;
     nodesItem=entry(menu,@"切换节点",NULL,nil);
     modeItem=entry(menu,@"代理模式",NULL,nil);
@@ -224,6 +248,7 @@ static void installStatusItem(id host) {
     [modes release];
     [menu addItem:[NSMenuItem separatorItem]];
     autoItem=entry(menu,@"自动设置系统代理",@selector(automatic:),host);
+    holdItem=entry(menu,@"本次运行保持系统代理",@selector(holdProxy:),host);
     recoverItem=entry(menu,@"恢复系统代理",@selector(recoverProxy:),host);
     browserItem=entry(menu,@"打开代理浏览器",@selector(openBrowser:),host);
     restoreItem=entry(menu,@"从旧版恢复配置…",@selector(restoreLegacy:),host);
@@ -295,15 +320,18 @@ static void handleLine(void) {
     if (!line[0] || !strchr("@=+-",line[0])) return;
     char *end=NULL;
     long value=strtol(line+1,&end,10);
-    if (end==line+1 || value<0 || value>15 || (*end && *end!=' ')) return;
+    if (end==line+1 || value<0 || value>63 || (*end && *end!=' ')) return;
     BOOL first=menuFlags<0;
-    BOOL wasRunning=!first && (menuFlags & Running);
+    BOOL wasRunning=!first && (menuFlags & (Running|Paused));
     menuFlags=(int)value;
-    BOOL running=(menuFlags & Running)!=0;
-    if (first && lastProxy()) setSystemProxy(NO);
+    BOOL running=(menuFlags & (Running|Paused))!=0;
+    if (first && lastProxy()) {
+        checkRecovery();
+        if (lastProxy()) setSystemProxy(NO);
+    }
     if (running && !wasRunning && automaticProxy()) setSystemProxy(YES);
     if (wasRunning && !running && applied) setSystemProxy(NO);
-    if (line[0]!='@') pending=NO;
+    if (line[0]!='@') {pending=NO;testing=NO;}
     updateStatus();
     if ((line[0]=='-' || line[0]=='+') && *end==' ') {
         messageBox(line[0]=='-' ? @"操作未完成" : @"Linkrocket",[NSString stringWithUTF8String:end+1]);
@@ -332,6 +360,25 @@ static void handleLine(void) {
     if (menuFlags & Running) sendCommand("D",1);
     else if (menuFlags & Selected) sendCommand("C",1);
     else [self showWindow:nil];
+}
+- (void)testNode:(id)sender {
+    if (menuFlags<0 || !(menuFlags & Selected) || pending || changing) return;
+    if (!agree(@"检测当前节点", @"先检查节点端口，再单独通过该节点向 www.apple.com 发起一次 HTTPS 请求。测试不使用直连或分流，不更改系统代理，不发送订阅、配置或访问记录。测试网站会看到节点出口 IP。", @"开始检测")) return;
+    testing=YES;
+    sendCommand("T",1);
+}
+- (void)quickBrowser:(id)sender {
+    if (menuFlags<0 || !(menuFlags & Selected) || (menuFlags & (Running|Paused)) || pending || changing || lastProxy()) return;
+    if (automaticProxy() && !agree(@"仅用代理浏览器", @"改用独立的 Chrome、Edge、Brave 或 Chromium 窗口，不修改系统网络。Safari 等应用保持原状。此偏好会保留，可在菜单栏重新勾选「自动设置系统代理」。", @"使用浏览器模式")) return;
+    [[NSUserDefaults standardUserDefaults] setBool:YES forKey:optOutKey];
+    sendCommand("W",1);
+}
+- (void)holdProxy:(id)sender {
+    if (pending || changing || menuFlags<0) return;
+    if (menuFlags & Hold) {sendCommand("F",1);return;}
+    if (!(menuFlags & Running) || !effectiveProxy()) return;
+    if (!agree(@"本次运行保持系统代理", @"暂停后，使用系统代理的应用会经本机端口直接联网，网站能看到你的真实出口 IP。恢复节点时无需重写网络设置。取消勾选并断开或退出时恢复原设置。此选择不会跨应用启动保留。", @"保持到退出")) return;
+    sendCommand("H",1);
 }
 - (void)automatic:(id)sender {
     if (changing || pending || menuFlags<0) return;
@@ -402,13 +449,13 @@ static void handleLine(void) {
 - (void)poll:(NSTimer*)t {
     if (quitting || changing) return;
     static unsigned probe;
-    if (++probe%20==0 && applied && menuFlags>=0 && (menuFlags & Running) && automaticProxy()) {
+    if (++probe%20==0 && applied && menuFlags>=0 && (menuFlags & (Running|Paused)) && automaticProxy()) {
         NSString *current=primaryService();
         if (current && ![current isEqualToString:[lastProxy() objectForKey:@"service"]]) {
             setSystemProxy(NO);
             if (!lastProxy()) setSystemProxy(YES);
-            updateStatus();
         }
+        updateStatus();
     }
     for (int round=0;round<16;round++) {
         char batch[16384];

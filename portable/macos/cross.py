@@ -13,7 +13,7 @@ def stubs(where):
         'WebKit':(None,['WKWebView','WKWebViewConfiguration','WKWebsiteDataStore'],[]),
         'Security':(None,[],['SecKeychainFindGenericPassword','SecKeychainItemFreeContent','AuthorizationCreate','AuthorizationFree']),
         'SystemConfiguration':(None,[],['SCDynamicStoreCopyValue','SCDynamicStoreCopyProxies',
-          'SCPreferencesCreateWithAuthorization','SCPreferencesLock','SCPreferencesUnlock',
+          'SCPreferencesCreate','SCPreferencesCreateWithAuthorization','SCPreferencesLock','SCPreferencesUnlock',
           'SCPreferencesCommitChanges','SCPreferencesApplyChanges','SCNetworkServiceCopy',
           'SCNetworkServiceCopyProtocol','SCNetworkProtocolGetConfiguration','SCNetworkProtocolGetEnabled',
           'SCNetworkProtocolSetConfiguration'])}

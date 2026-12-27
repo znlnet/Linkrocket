@@ -106,10 +106,11 @@ void main() {
       addTearDown(t.view.resetPhysicalSize);
       const node = RocketNode('id', 'HK01', 'fixture', 'VLESS');
       int reveals = 0;
-      await t.pumpWidget(
+      Future<void> show({String mode = '', Phase phase = Phase.idle}) => t.pumpWidget(
         MaterialApp(
           home: RocketView(
-            phase: Phase.idle,
+            phase: phase,
+            systemProxy: mode,
             nodes: const [node],
             selected: node,
             stars: const {},
@@ -140,6 +141,18 @@ void main() {
           ),
         ),
       );
+      if (!mobile) {
+        await show(mode: 'held', phase: Phase.connected);
+        await t.pump();
+        expect(find.text('已保持系统代理，断开将直连'), findsOneWidget);
+        expect(find.text('系统代理已启动'), findsOneWidget);
+        await show(mode: 'paused');
+        await t.pumpAndSettle();
+        expect(find.text('已暂停 · 直连'), findsOneWidget);
+        expect(find.text('系统代理已启动'), findsNothing);
+        expect(find.text('已暂停节点，流量直连'), findsOneWidget);
+      }
+      await show();
       Future<void> tap(String tooltip) async {
         await t.tap(find.byTooltip(tooltip));
         await t.pumpAndSettle();

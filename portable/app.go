@@ -20,6 +20,8 @@ type Action struct {
 }
 type App struct {
 	systemProxy  string
+	hold         bool
+	standby      *Engine
 	book         *preset
 	activity     Activity
 	recording    bool
@@ -33,7 +35,12 @@ type App struct {
 	idleSince    atomic.Int64
 }
 
-func (a *App) stop() { a.run.stop(); a.run = nil }
+func (a *App) stop() {
+	a.run.stop()
+	a.run = nil
+	a.standby.stop()
+	a.standby = nil
+}
 func (a *App) status() object {
 	items := []object{}
 	for _, p := range a.c.Profiles {
@@ -43,7 +50,13 @@ func (a *App) status() object {
 		}
 		items = append(items, object{"id": p.ID, "title": p.Name, "remote": p.URL != "", "nodes": ns})
 	}
-	s := object{"systemProxy": a.systemProxy, "profiles": items, "smart": a.c.Smart, "theme": a.c.Theme, "source": a.c.Source, "tag": a.c.Tag, "port": proxyAddr, "running": a.run != nil}
+	mode := a.systemProxy
+	if a.standby != nil {
+		mode = "paused"
+	} else if a.hold && a.run != nil && mode == "active" {
+		mode = "held"
+	}
+	s := object{"systemProxy": mode, "profiles": items, "smart": a.c.Smart, "theme": a.c.Theme, "source": a.c.Source, "tag": a.c.Tag, "port": proxyAddr, "running": a.run != nil}
 	if a.run != nil {
 		s["since"] = a.run.start.UnixMilli()
 		s["upload"] = a.run.up.Load()
@@ -52,6 +65,15 @@ func (a *App) status() object {
 	return s
 }
 func (a *App) handle(ctx context.Context, r Action) error {
+	if a.standby != nil {
+		select {
+		case <-a.standby.done:
+			a.stop()
+			a.hold = false
+			a.warning = "本地直连服务已退出，请检查系统代理是否恢复"
+		default:
+		}
+	}
 	if a.run != nil {
 		select {
 		case <-a.run.done:
@@ -64,7 +86,18 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		return nil
 	}
 	if r.Op == "stop" {
+		// Only an explicit disconnect may enter direct standby. A failure,
+		// quit, removal, or engine crash must never trigger this fallback.
+		standby := a.hold && a.systemProxy == "active" && a.run != nil
 		a.stop()
+		if standby {
+			run, err := a.startOn(a.c, proxyAddr, nil, true)
+			if err != nil {
+				a.hold = false
+				return errors.New("无法切换至直连，已停止代理，请检查系统代理恢复状态")
+			}
+			a.standby = run
+		}
 		return nil
 	}
 	if r.Op == "browser" {
@@ -81,8 +114,11 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		if n == nil {
 			return invalid
 		}
+		a.standby.stop()
+		a.standby = nil
 		run, e := a.startEngine(a.c)
 		if e != nil {
+			a.hold = false
 			return e
 		}
 		a.run = run
@@ -97,7 +133,9 @@ func (a *App) handle(ctx context.Context, r Action) error {
 			return nil
 		}
 		running := a.run != nil
-		a.stop()
+		if running {
+			a.stop()
+		}
 		a.recording = r.Value
 		if !a.recording {
 			a.activity.clear()

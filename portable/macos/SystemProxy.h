@@ -24,6 +24,23 @@ static BOOL proxyBusy(NSDictionary *d) {
     return NO;
 }
 
+// A successful preferences write is not proof that the current service
+// actually uses our HTTP and HTTPS endpoints. Re-read effective settings.
+static BOOL effectiveProxy(void) {
+    if (!applied) return NO;
+    NSDictionary *d=(NSDictionary*)SCDynamicStoreCopyProxies(NULL);
+    BOOL active=[[d objectForKey:@"HTTPEnable"] boolValue] &&
+        [[d objectForKey:@"HTTPSEnable"] boolValue] &&
+        [[d objectForKey:@"HTTPProxy"] isEqual:@"127.0.0.1"] &&
+        [[d objectForKey:@"HTTPSProxy"] isEqual:@"127.0.0.1"] &&
+        [[d objectForKey:@"HTTPPort"] isEqual:@17890] &&
+        [[d objectForKey:@"HTTPSPort"] isEqual:@17890] &&
+        ![[d objectForKey:@"ProxyAutoConfigEnable"] boolValue] &&
+        ![[d objectForKey:@"ProxyAutoDiscoveryEnable"] boolValue];
+    [d release];
+    return active;
+}
+
 static BOOL automaticProxy(void) {
     return ![[NSUserDefaults standardUserDefaults] boolForKey:optOutKey];
 }
@@ -132,6 +149,26 @@ static NSString *editProxy(BOOL enable) {
     if (locked) SCPreferencesUnlock(prefs);
     CFRelease(prefs);
     return error;
+}
+
+// Avoid asking for authorization on launch if an old recovery record
+// survives after the network settings have already been restored.
+static void checkRecovery(void) {
+    NSString *sid=[lastProxy() objectForKey:@"service"];
+    if (![sid isKindOfClass:[NSString class]]) return;
+    SCPreferencesRef prefs=SCPreferencesCreate(NULL,(CFStringRef)@"Linkrocket",NULL);
+    if (!prefs) return;
+    SCNetworkServiceRef service=SCNetworkServiceCopy(prefs,(CFStringRef)sid);
+    SCNetworkProtocolRef protocol=service ? SCNetworkServiceCopyProtocol(service,(CFStringRef)@"Proxies") : NULL;
+    if (protocol) {
+        NSDictionary *d=(NSDictionary*)SCNetworkProtocolGetConfiguration(protocol);
+        BOOL http=[[d objectForKey:@"HTTPEnable"] boolValue] && [[d objectForKey:@"HTTPProxy"] isEqual:@"127.0.0.1"] && [[d objectForKey:@"HTTPPort"] isEqual:@17890];
+        BOOL https=[[d objectForKey:@"HTTPSEnable"] boolValue] && [[d objectForKey:@"HTTPSProxy"] isEqual:@"127.0.0.1"] && [[d objectForKey:@"HTTPSPort"] isEqual:@17890];
+        if (d && !http && !https && !effectiveProxy()) clearRestore();
+        CFRelease(protocol);
+    }
+    if (service) CFRelease(service);
+    CFRelease(prefs);
 }
 
 static void setSystemProxy(BOOL enable) {

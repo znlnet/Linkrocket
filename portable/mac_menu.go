@@ -17,6 +17,8 @@ const (
 	menuSelected
 	menuLegacy
 	menuSmart
+	menuPaused
+	menuHold
 )
 
 // The Cocoa host uses private pipes so controls work while WebKit is
@@ -34,6 +36,12 @@ func (a *App) menuFlags(legacy bool) int {
 	}
 	if a.c.Smart {
 		flags |= menuSmart
+	}
+	if a.standby != nil {
+		flags |= menuPaused
+	}
+	if a.hold && (a.run != nil || a.standby != nil) {
+		flags |= menuHold
 	}
 	return flags
 }
@@ -74,6 +82,32 @@ func (a *App) menuAction(ctx context.Context, c *menuCommand, legacy string) err
 		return a.handle(ctx, Action{Op: "start"})
 	case 'D':
 		return a.handle(ctx, Action{Op: "stop"})
+	case 'H':
+		if a.run == nil || a.systemProxy != "active" {
+			return errors.New("请先启动系统代理")
+		}
+		a.hold = true
+		return nil
+	case 'F':
+		a.hold = false
+		if a.standby != nil {
+			a.stop()
+		}
+		return nil
+	case 'W':
+		started := a.run == nil
+		if started {
+			if err := a.handle(ctx, Action{Op: "start"}); err != nil {
+				return err
+			}
+		}
+		if err := a.handle(ctx, Action{Op: "browser"}); err != nil {
+			if started {
+				a.stop()
+			}
+			return err
+		}
+		return nil
 	case 'B':
 		return a.handle(ctx, Action{Op: "browser"})
 	case 'R':
@@ -189,11 +223,37 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 			var err error
 			// Native system settings are acknowledged independently of menu actions.
 			if c.op == 'y' || c.op == 'n' || c.op == 'a' {
+				if c.op != 'y' {
+					a.hold = false
+					if a.standby != nil {
+						a.stop()
+					}
+				}
 				a.systemProxy = map[byte]string{'y': "active", 'n': "local", 'a': "auto"}[c.op]
 				a.mu.Unlock()
 				continue
 			}
-			if c.op == 'N' {
+			notice := ""
+			if c.op == 'T' {
+				n := a.c.current()
+				if n == nil {
+					err = invalid
+				} else {
+					node := *n
+					source := a.c.Source
+					a.mu.Unlock()
+					notice, err = checkNode(ctx, a.t, node, checkURL, nil)
+					a.mu.Lock()
+					current := a.c.current()
+					if current == nil || a.c.Source != source || a.c.Tag != node.Name || string(current.Raw) != string(node.Raw) {
+						err = errors.New("检测期间节点发生变化，请重新检测。")
+					} else if err != nil {
+						err = errors.New(transportName(node) + " · " + err.Error())
+					} else {
+						notice = transportName(node) + " · " + notice
+					}
+				}
+			} else if c.op == 'N' {
 				err = menu.selectNode(ctx, a, string(c.key[:]))
 			} else {
 				err = a.menuAction(ctx, c, legacy)
@@ -204,6 +264,8 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 			mark, message := "=", ""
 			if err != nil {
 				mark, message = "-", err.Error()
+			} else if c.op == 'T' {
+				mark, message = "+", notice
 			} else if c.op == 'R' {
 				mark, message = "+", "已恢复旧版配置，原文件已保留"
 			}
