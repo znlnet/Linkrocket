@@ -8,17 +8,23 @@ on:
       - portable/macos/Linkrocket.m
       - portable/macos/*.h
       - portable/macos/tests/sidebar.m
+      - portable/macos/tests/window.c
 permissions:
   contents: read
 jobs:
   window:
     if: github.repository == 'znlnet/Linkrocket'
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Check pause, resume, restore and window sizing without changing network settings
+        run: |
+          set -euo pipefail
+          xcrun clang -std=c11 -Wall -Werror portable/macos/tests/window.c -o "$RUNNER_TEMP/test-window"
+          "$RUNNER_TEMP/test-window"
       - name: Test native WebKit and AppKit resizing
         run: |
           set -euo pipefail
