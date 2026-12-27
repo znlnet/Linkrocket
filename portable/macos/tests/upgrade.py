@@ -30,6 +30,8 @@ def main(sdk):
         base = 'http://127.0.0.1:'+str(server.server_port)+'/'
         threading.Thread(target=server.serve_forever,daemon=True).start()
         machine = platform.machine()
+        # Compile the production host as well as the interactive test stand-in.
+        compile_host(sdk, machine, HERE/'Linkrocket.m', root/'Linkrocket')
         with identity.keychain() as kc:
             for v in range(3):
                 version = f'1.0.{v}'

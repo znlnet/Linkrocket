@@ -5,7 +5,10 @@ on:
     branches: [linkrocket]
     paths:
       - .github/workflows/test-sparkle.yml
+      - portable/macos/Linkrocket.m
       - portable/macos/Update.h
+      - portable/macos/release.py
+      - portable/macos/tests/test_signing.py
       - portable/macos/signing.py
       - portable/macos/tests/upgrade.py
       - portable/macos/tests/update.m
@@ -17,7 +20,11 @@ permissions:
 jobs:
   upgrade:
     if: github.repository == 'znlnet/Linkrocket'
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -30,5 +37,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --only-binary=:all: cryptography==48.0.1
+          python3 portable/macos/tests/test_signing.py
           bash portable/macos/fetch-sparkle.sh "$RUNNER_TEMP/sparkle"
           python3 portable/macos/tests/upgrade.py "$RUNNER_TEMP/sparkle"
