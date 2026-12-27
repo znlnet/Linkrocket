@@ -154,7 +154,7 @@ class _PreferencesState extends State<_Preferences> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('检查更新'),
-          subtitle: const Text('从 GitHub 检查新版本，确认后下载'),
+          subtitle: const Text('从 GitHub 检查新版本，确认后自动安装并重启'),
           trailing: const Icon(Icons.system_update_alt_rounded),
           onTap: v.busy ? null : v.checkUpdate,
         ),

@@ -132,8 +132,38 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  publish:
+  installation:
     needs: [web, package]
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: Verify update staging, replacement, rollback and native relaunch
+        working-directory: portable
+        env:
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          set -euo pipefail
+          touch ui.html
+          export LINKROCKET_TEST_UPDATE_ZIP="$GITHUB_WORKSPACE/dist/Linkrocket-$VERSION-macOS-x86_64.zip"
+          go test -count=1 -v -timeout=240s -run '^TestUpdate' .
+          for arch in arm64 x86_64; do
+            ditto -x -k "../dist/Linkrocket-$VERSION-macOS-$arch.zip" "$RUNNER_TEMP/$arch"
+            codesign --verify --deep --strict "$RUNNER_TEMP/$arch/Linkrocket.app"
+          done
+
+  publish:
+    needs: [web, package, installation]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

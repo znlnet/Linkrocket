@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -17,10 +18,10 @@ import (
 )
 
 func updateFixture() macRelease {
-	r := macRelease{Tag: "linkrocket-v0.2.10"}
+	r := macRelease{Author: githubPublisher{actionsBot}, Tag: "linkrocket-v0.2.10"}
 	for _, cpu := range []string{"arm64", "x86_64"} {
 		name := "Linkrocket-0.2.10-macOS-" + cpu + ".zip"
-		r.Assets = append(r.Assets, releaseAsset{Name: name, URL: releaseFiles + r.Tag + "/" + name, Size: 4, Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("test")))})
+		r.Assets = append(r.Assets, releaseAsset{State: "uploaded", Uploader: githubPublisher{actionsBot}, Name: name, URL: releaseFiles + r.Tag + "/" + name, Size: 4, Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("test")))})
 	}
 	return r
 }
@@ -45,6 +46,9 @@ func TestUpdateVersion(t *testing.T) {
 		func(r *macRelease) { r.Tag += "\n" },
 		func(r *macRelease) { r.Tag += "-rc.1" },
 		func(r *macRelease) { r.Draft = true },
+		func(r *macRelease) { r.Author.ID = 1 },
+		func(r *macRelease) { r.Assets[0].Uploader.ID = 1 },
+		func(r *macRelease) { r.Assets[0].State = "new" },
 		func(r *macRelease) { r.Prerelease = true },
 		func(r *macRelease) { r.Assets = r.Assets[1:] },
 		func(r *macRelease) { r.Assets[0].Size = maxPackage + 1 },
@@ -85,12 +89,13 @@ func TestUpdateManualOnly(t *testing.T) {
 	})}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second*3)
 	defer cancel()
-	events := make(chan string)
+	events := make(chan updateEvent)
 	approval := make(chan bool, 1)
 	go a.updateFlow(ctx, client, events, approval)
 	for _, want := range []string{"^F", "^X"} {
 		select {
-		case line := <-events:
+		case ev := <-events:
+			line := ev.line
 			if !strings.HasPrefix(line, want) || strings.ContainsAny(line, "\n\r") {
 				t.Fatal("wrong menu response", line)
 			}
@@ -138,5 +143,69 @@ func TestUpdateDownload(t *testing.T) {
 		} else if entries, _ := os.ReadDir(dir); err != errIntegrity || len(entries) != 0 || marked {
 			t.Fatal("unsafe download", err)
 		}
+	}
+}
+
+// K is a final acknowledgement from AppKit, never a general install command.
+// EOF, cancellation or a failed system proxy restore must discard staging.
+func TestUpdateHandoff(t *testing.T) {
+	for _, last := range []string{"K", "X", ""} {
+		t.Run("finish-"+last, func(t *testing.T) {
+			a := &App{macVersion: "0.2.7", updates: make(chan bool, 1)}
+			a.t.Dir = t.TempDir()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			in, host := io.Pipe()
+			reply, out := io.Pipe()
+			defer host.Close()
+			defer reply.Close()
+			installed, discarded := 0, 0
+			fake := func(ctx context.Context, via bool, events chan<- updateEvent, approve <-chan bool) {
+				events <- updateEvent{line: "^Ftest"}
+				if !<-approve {
+					return
+				}
+				events <- updateEvent{line: "^D"}
+				events <- updateEvent{line: "^B"}
+				events <- updateEvent{line: "^P", ready: &preparedUpdate{install: func() { installed++ }, cancel: func() { discarded++ }}}
+			}
+			complete := make(chan func(), 1)
+			go func() { complete <- a.serveMenu(ctx, in, out, "", fake); in.Close(); out.Close() }()
+			reader := bufio.NewReader(reply)
+			expect := func(prefix string) {
+				line, err := reader.ReadString('\n')
+				if err != nil || !strings.HasPrefix(line, prefix) {
+					t.Fatalf("%s: %q %v", prefix, line, err)
+				}
+			}
+			expect("@")
+			io.WriteString(host, "KU")
+			expect("^C")
+			expect("^F")
+			io.WriteString(host, "V")
+			expect("^D")
+			expect("^B")
+			expect("^P")
+			io.WriteString(host, last)
+			if last == "X" {
+				expect("^E")
+			}
+			host.Close()
+			fn := <-complete
+			if installed != 0 {
+				t.Fatal("installed before host exited")
+			}
+			if last == "K" {
+				if fn == nil || discarded != 0 {
+					t.Fatal("no handoff")
+				}
+				fn()
+				if installed != 1 {
+					t.Fatal("not installed once")
+				}
+			} else if discarded != 1 || fn != nil {
+				t.Fatal("staging not discarded")
+			}
+		})
 	}
 }

@@ -276,27 +276,40 @@ static void sendCommand(const void *bytes, size_t length) {
 }
 
 // Updates have a separate acknowledgement so downloading never locks the proxy controls.
-static void updateCommand(char command) {
-    if (quitting || !endpoint) return;
+static BOOL updateCommand(char command) {
+    if (quitting || !endpoint) return NO;
     ssize_t sent;
     do {sent=write(controlFD,&command,1);} while (sent<0 && errno==EINTR);
     if (sent!=1) fail(@"无法与本机服务通信，请重新打开 Linkrocket。");
+    return sent==1;
 }
 static void updateLine(void) {
     char code=line[1];
     if (!code) return;
-    updating=(code=='C' || code=='D' || code=='F');
-    NSString *label=code=='D' ? @"正在下载并校验…" : updating ? @"正在检查更新…" : @"检查更新…";
+    updating=(code=='C' || code=='D' || code=='F' || code=='B' || code=='P');
+    NSString *label=code=='B' ? @"正在验证应用…" : code=='P' ? @"正在更新并重启…" : code=='D' ? @"正在下载并校验…" : updating ? @"正在检查更新…" : @"检查更新…";
+    [window setTitle:updating ? label : @"Linkrocket"];
     [updateItem setTitle:label];
     [appUpdateItem setTitle:label];
     updateStatus();
     NSString *detail=[NSString stringWithUTF8String:line+2];
     if (code=='F') {
-        BOOL accept=agree(@"发现新版本",detail,@"下载并校验");
+        BOOL accept=agree(@"发现新版本",detail,@"更新并重启");
         updateCommand(accept ? 'V' : 'X');
+    } else if (code=='P') {
+        // Only the previously confirmed, verified package can reach this
+        // handoff. Do not detach the controller if proxy restoration failed.
+        if (pending || changing) {pending=NO;testing=NO;updateCommand('X');return;}
+        if (lastProxy()) setSystemProxy(NO);
+        if (lastProxy()) {updateCommand('X');return;}
+        if (!updateCommand('K')) return;
+        quitting=YES;
+        // This controller must survive AppKit termination. It closes its
+        // listeners, waits for us to exit, then swaps and reopens the app.
+        controller=-1;
+        [app terminate:nil];
     } else if (code=='E') messageBox(@"更新未完成",detail);
     else if (code=='I') messageBox(@"检查更新",detail);
-    else if (code=='S') messageBox(@"已通过 SHA-256 校验",detail);
 }
 
 // Stage the whole list before replacement, including when pipe reads split

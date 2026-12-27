@@ -43,12 +43,11 @@ func platform() (Tools, error) {
 		return t, errors.New("无法安全打开本机密钥，请检查 Local 目录权限和配置备份")
 	}
 	cleanupMacImports(dir)
-	done := make(chan struct{})
+	done := make(chan func(), 1)
 	windowClosed = done
 	startMenu = func(ctx context.Context, a *App) {
 		go func() {
-			defer close(done)
-			a.serveMacMenu(ctx, os.Stdin, os.Stdout, legacy)
+			done <- a.serveMacMenu(ctx, os.Stdin, os.Stdout, legacy)
 		}()
 	}
 	helpers := filepath.Dir(exe)
@@ -87,8 +86,7 @@ func openProxyBrowser(dir string) error {
 }
 
 func markUpdate(path string) error {
-	// Keep Gatekeeper's normal downloaded-file checks on manual extraction.
+	// Keep normal Gatekeeper assessment on both the ZIP and staged code.
 	value := fmt.Sprintf("0081;%x;Linkrocket;", time.Now().Unix())
 	return unix.Setxattr(path, "com.apple.quarantine", []byte(value), 0)
 }
-func revealUpdate(path string) error { return exec.Command("/usr/bin/open", "-R", path).Run() }

@@ -183,12 +183,29 @@ func (menu *nodeMenu) selectNode(ctx context.Context, a *App, token string) erro
 	return a.handle(ctx, action)
 }
 
-func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, legacy string) {
+type updateRunner func(context.Context, bool, chan<- updateEvent, <-chan bool)
+
+func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, legacy string) func() {
+	return a.serveMenu(ctx, in, out, legacy, a.runUpdate)
+}
+func (a *App) serveMenu(ctx context.Context, in io.Reader, out io.Writer, legacy string, runUpdate updateRunner) (handoff func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	fi, e := os.Lstat(legacy)
 	hasLegacy := e == nil && fi.Mode().IsRegular()
-	events := make(chan string)
+	events := make(chan updateEvent)
+	var prepared *preparedUpdate
+	defer func() {
+		if prepared != nil && handoff == nil {
+			prepared.cancel()
+		}
+	}()
+	if updateRollbackNotice(a.t.Dir) {
+		if _, err := io.WriteString(out, "^E新版未能完成安装或启动，已保留旧版。请检查 macOS 的安全提示和目录写入权限。\n"); err != nil {
+			return
+		}
+	}
+	acknowledged := false
 	var approval chan bool
 	waiting := false
 	commands := make(chan *menuCommand)
@@ -198,21 +215,25 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 	last := -1
 	var menu nodeMenu
 	for {
-		a.mu.Lock()
-		_ = a.handle(ctx, Action{Op: "state"})
-		flags := a.menuFlags(hasLegacy)
-		rows := menu.snapshot(a)
-		a.mu.Unlock()
-		if rows != "" {
-			if _, err := io.WriteString(out, rows); err != nil {
-				return
+		// Once prepared, the host can close its read pipe immediately after
+		// sending K. Do not write another snapshot during that handoff.
+		if prepared == nil {
+			a.mu.Lock()
+			_ = a.handle(ctx, Action{Op: "state"})
+			flags := a.menuFlags(hasLegacy)
+			rows := menu.snapshot(a)
+			a.mu.Unlock()
+			if rows != "" {
+				if _, err := io.WriteString(out, rows); err != nil {
+					return
+				}
 			}
-		}
-		if flags != last {
-			if _, e := fmt.Fprintf(out, "@%d\n", flags); e != nil {
-				return
+			if flags != last {
+				if _, e := fmt.Fprintf(out, "@%d\n", flags); e != nil {
+					return
+				}
+				last = flags
 			}
-			last = flags
 		}
 		select {
 		case <-ctx.Done():
@@ -223,10 +244,12 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 				return
 			}
 			approval = make(chan bool, 1)
-			go a.runUpdate(ctx, viaProxy, events, approval)
-		case line := <-events:
+			go runUpdate(ctx, viaProxy, events, approval)
+		case evt := <-events:
+			line := evt.line
+			prepared = evt.ready
 			waiting = line[1] == 'F'
-			if !waiting && line[1] != 'D' {
+			if !waiting && line[1] != 'D' && line[1] != 'B' && prepared == nil {
 				a.updating.Store(false)
 			}
 			if _, err := fmt.Fprintln(out, line); err != nil {
@@ -235,6 +258,25 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 		case c, ok := <-commands:
 			if !ok {
 				return
+			}
+			// Only a prepared, user-approved installation can be handed off.
+			if prepared != nil {
+				if c.op == 'K' || c.op == 'X' {
+					if c.op == 'K' {
+						return prepared.install
+					}
+					prepared.cancel()
+					prepared = nil
+					a.updating.Store(false)
+					if _, err := io.WriteString(out, "^E无法安全退出。请先断开连接并恢复系统代理，然后重试。\n"); err != nil {
+						return
+					}
+				}
+				clear(c.key[:])
+				continue
+			}
+			if c.op == 'K' {
+				continue
 			}
 			if c.op == 'V' || c.op == 'X' {
 				if waiting {
@@ -252,6 +294,10 @@ func (a *App) serveMacMenu(ctx context.Context, in io.Reader, out io.Writer, leg
 			var err error
 			// Native system settings are acknowledged independently of menu actions.
 			if c.op == 'y' || c.op == 'n' || c.op == 'a' {
+				if !acknowledged {
+					confirmRestart(a.t.Dir, a.macVersion)
+					acknowledged = true
+				}
 				if c.op != 'y' {
 					a.hold = false
 					if a.standby != nil {

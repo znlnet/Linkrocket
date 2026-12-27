@@ -1,4 +1,4 @@
-# Linkrocket 0.2.6 · macOS 测试版
+# Linkrocket 0.2.7 · macOS 测试版
 
 请先阅读 [安装和使用说明](使用说明.txt)。本次先构建通用应用，再按 Apple 芯片和 Intel 分包。最低系统版本为 macOS 14。应用 ID 为 `dev.linkrocket.portable`。0.2.4 可以直接从菜单栏切换节点、智能分流和全局代理。
 
@@ -8,7 +8,16 @@
 
 Linux 生成离线 Flutter 界面并运行界面测试。打包任务运行更新测试，构建、临时签名并核对每个架构的程序。推送时默认使用 Linux 的 Zig 和 rcodesign 交叉构建，逐项校验签名代码页、资源摘要、架构、权限和 ZIP 完整性。手动运行时可将 builder 切换为 macos-15，以 Xcode 和 codesign 原生构建并校验解压后的应用。最后的发布任务读取发布说明、两个 ZIP 和 SHA256SUMS.txt，复核摘要和分支头，再以当前提交创建 linkrocket-v 加版本号的正式标签。已有标签不会被替换。无需个人令牌或 Apple 私钥。调试构建工作流独立保留。
 
-0.2.4 及更早版本首次需访问 [Releases](https://github.com/znlnet/Linkrocket/releases) 下载。新版在设置和菜单中提供「检查更新」。发现新版本时先确认下载，完成后在访达选中 ZIP。完全退出旧版后手动解压、替换。可对照 SHA256SUMS.txt 检查下载的文件。
+### 更新并重启
+
+从 0.2.6 或更早版本升级仍需最后一次手动解压并替换。使用 0.2.7 时，在设置、应用菜单或火箭菜单选择「检查更新」，有新版时点击「更新并重启」。取消不会下载，启动应用不会主动检查。
+
+1. 只接受本仓库 GitHub Actions 发布的更高正式版本，匹配 CPU、下载地址、大小和 SHA-256。解压仅允许指定应用结构中的普通文件。保留隔离标记，并用系统工具检查包标识、版本、二进制架构及签名完整性。
+2. 在应用旁建立私有暂存目录，要求当前用户拥有应用且可以写入。拒绝只读位置、系统转移的路径和不支持原子交换的文件系统。不会申请安装特权。恢复系统代理仍由 macOS 决定是否授权。恢复失败时取消安装。
+3. 主窗口退出，控制器关闭代理和本机服务，等待 AppKit 退出，通过 RENAME_SWAP 原子交换两个应用目录，再让 Launch Services 打开原路径。应用数据独立保存，重启后保持断开。
+4. 新版控制器加载配置并收到原生窗口的状态消息后，旧版控制器清理备份。若启动失败且能重新取得单实例锁，尝试换回并打开旧版。如果实例仍占锁或回滚无法完成，保留备份并尝试在访达中显示。系统可能拦截未经 Apple 公证的测试包。
+
+发布前在 Intel Mac 上对两个架构验签。更新器解压当次 Intel 包并验证完整性，另用现场编译的临时应用测试原子替换和系统重新打开。该测试不代表 Gatekeeper 会放行下载的测试包。
 
 [发布后检查](../../.github/workflows/verify-macos.yml) 在 GitHub 的 Mac 运行器下载两个架构的压缩包，核对 GitHub 的 SHA-256、解压后的签名和架构，再单独记录 Gatekeeper 评估。使用发布包中与运行器架构匹配的解析器和转发器进行本地回环测试。运行器可能排队，结果请查看 Actions。临时签名无法证明开发者身份。
 
@@ -75,7 +84,7 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.6-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.7-macOS-Universal.zip
 ```
 
 本次 Apple 芯片 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均检查了可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要。共享逻辑在 Linux 上执行测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
@@ -104,7 +113,7 @@ lsof -nP -iTCP:17890 -sTCP:LISTEN
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.6-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.7-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

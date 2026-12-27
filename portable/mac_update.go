@@ -47,13 +47,20 @@ func versionNumber(v string) (int, bool) {
 	return n, true
 }
 
+type githubPublisher struct{ ID int64 }
+
+const actionsBot = 41898282
+
 type releaseAsset struct {
-	Name   string
-	Size   int64
-	Digest string
-	URL    string `json:"browser_download_url"`
+	Uploader githubPublisher
+	State    string
+	Name     string
+	Size     int64
+	Digest   string
+	URL      string `json:"browser_download_url"`
 }
 type macRelease struct {
+	Author            githubPublisher
 	Tag               string `json:"tag_name"`
 	Draft, Prerelease bool
 	Assets            []releaseAsset
@@ -63,7 +70,7 @@ func (r macRelease) selectAsset(current, arch string) (*releaseAsset, error) {
 	v, ok := strings.CutPrefix(r.Tag, "linkrocket-v")
 	next, valid := versionNumber(v)
 	installed, known := versionNumber(current)
-	if !ok || !valid || !known || r.Draft || r.Prerelease {
+	if !ok || !valid || !known || r.Draft || r.Prerelease || r.Author.ID != actionsBot {
 		return nil, errMetadata
 	}
 	if next <= installed {
@@ -79,7 +86,7 @@ func (r macRelease) selectAsset(current, arch string) (*releaseAsset, error) {
 			continue
 		}
 		digest, ok := strings.CutPrefix(a.Digest, "sha256:")
-		if !ok || len(digest) != 64 || a.URL != releaseFiles+r.Tag+"/"+name || a.Size <= 0 || a.Size > maxPackage {
+		if a.Uploader.ID != actionsBot || a.State != "uploaded" || !ok || len(digest) != 64 || a.URL != releaseFiles+r.Tag+"/"+name || a.Size <= 0 || a.Size > maxPackage {
 			return nil, errMetadata
 		}
 		if _, err := hex.DecodeString(digest); err != nil {
@@ -148,7 +155,7 @@ func latestMac(ctx context.Context, c *http.Client, current, arch string) (strin
 }
 
 // A unique private temporary directory avoids overwriting an existing download.
-// No extraction, executable launch, or replacement of the running app.
+// Only the verified file goes to the installation step.
 func (a *releaseAsset) download(ctx context.Context, c *http.Client, root string, mark func(string) error) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
@@ -198,7 +205,7 @@ func (a *releaseAsset) download(ctx context.Context, c *http.Client, root string
 
 // Only the native confirmation dialog can approve the already validated asset.
 // Responses share the menu's single pipe writer. Network I/O never holds App.mu.
-func (a *App) runUpdate(ctx context.Context, viaProxy bool, events chan<- string, approval <-chan bool) {
+func (a *App) runUpdate(ctx context.Context, viaProxy bool, events chan<- updateEvent, approval <-chan bool) {
 	transport := &http.Transport{DisableCompression: true}
 	if viaProxy {
 		transport.Proxy = http.ProxyURL(&url.URL{Scheme: "http", Host: proxyAddr})
@@ -208,10 +215,10 @@ func (a *App) runUpdate(ctx context.Context, viaProxy bool, events chan<- string
 	a.updateFlow(ctx, c, events, approval)
 }
 
-func (a *App) updateFlow(ctx context.Context, c *http.Client, events chan<- string, approval <-chan bool) {
+func (a *App) updateFlow(ctx context.Context, c *http.Client, events chan<- updateEvent, approval <-chan bool) {
 	notify := func(msg string) {
 		select {
-		case events <- msg:
+		case events <- updateEvent{line: msg}:
 		case <-ctx.Done():
 		}
 	}
@@ -224,7 +231,7 @@ func (a *App) updateFlow(ctx context.Context, c *http.Client, events chan<- stri
 		notify("^I当前版本 " + a.macVersion + "，没有更新的版本。")
 		return
 	}
-	notify(fmt.Sprintf("^F发现 Linkrocket %s，当前版本 %s。安装包约 %.1f MB，使用临时签名，未经 Apple 公证。确认后下载并校验，不会自动安装。", next, a.macVersion, float64(asset.Size)/(1<<20)))
+	notify(fmt.Sprintf("^F发现 Linkrocket %s，当前版本 %s。安装包约 %.1f MB，使用临时签名，未经 Apple 公证。确认后下载并校验，断开代理，自动替换并重启 Linkrocket。重启后保持断开，macOS 可能要求确认打开。", next, a.macVersion, float64(asset.Size)/(1<<20)))
 	select {
 	case <-ctx.Done():
 		return
@@ -240,9 +247,16 @@ func (a *App) updateFlow(ctx context.Context, c *http.Client, events chan<- stri
 		notify("^E" + err.Error())
 		return
 	}
-	if revealUpdate(path) != nil {
-		notify("^E无法在访达中显示安装包，请稍后重试。")
+	notify("^B")
+	plan, err := prepareUpdate(ctx, path, next, a.t.Dir)
+	os.RemoveAll(filepath.Dir(path))
+	if err != nil {
+		notify("^E" + err.Error())
 		return
 	}
-	notify("^S已在访达中选中安装包。请先退出 Linkrocket，再解压并替换旧应用。")
+	select {
+	case events <- updateEvent{line: "^P", ready: plan}:
+	case <-ctx.Done():
+		plan.cancel()
+	}
 }

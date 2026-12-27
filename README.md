@@ -2,6 +2,14 @@
 
 2026-12-27 · 简体中文 · Flutter 3.38.5 · 基于 [Hiddify App v5.9.15](https://github.com/hiddify/hiddify-app/tree/v5.9.15) 和 [Hiddify Core v5.9.15](https://github.com/hiddify/hiddify-core/tree/v5.9.15) 的独立修改版。感谢 Hiddify 与上游贡献者。本项目与 Hiddify 官方没有隶属关系。
 
+## macOS 便携版 0.2.7
+
+[下载安装包](https://github.com/znlnet/Linkrocket/releases/tag/linkrocket-v0.2.7) · [安装和回滚](portable/macos/README.md)
+
+选择「检查更新」，发现新版后点「更新并重启」。程序会按芯片下载、校验、恢复系统代理、自动替换应用并重新打开。重启后保持断开，节点、订阅和策略保留。不会在后台检查或静默安装。
+
+从 0.2.6 或更早版本升级仍需最后一次手动替换。请把应用安装到当前用户可写的应用程序目录。临时签名未经 Apple 公证，系统可能要求确认或阻止启动。遇到损坏提示请停止打开，不要关闭系统防护。
+
 ## macOS 便携版 0.2.6
 
 [下载与更新说明](https://github.com/znlnet/Linkrocket/releases/tag/linkrocket-v0.2.6) · [构建与验证](portable/macos/README.md)

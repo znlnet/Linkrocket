@@ -21,7 +21,7 @@ var ui []byte
 var macVersion string
 
 // The macOS window owns a private pipe. Other platforms use browser heartbeats.
-var windowClosed <-chan struct{}
+var windowClosed <-chan func()
 var startMenu func(context.Context, *App)
 
 func main() {
@@ -30,6 +30,13 @@ func main() {
 	}
 }
 func launch() error {
+	// The optional macOS handoff runs last, after the server and proxies stop.
+	var handoff func()
+	defer func() {
+		if handoff != nil {
+			handoff()
+		}
+	}()
 	t, err := platform()
 	if err != nil {
 		return err
@@ -82,7 +89,7 @@ func launch() error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-windowClosed:
+		case handoff = <-windowClosed:
 			return nil
 		case now := <-tick.C:
 			if windowClosed != nil {
