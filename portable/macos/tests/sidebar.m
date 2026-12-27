@@ -7,13 +7,20 @@
 
 static BOOL requestedAnimation;
 static unsigned resizeCalls;
+static BOOL exerciseAnimation;
+static double lastDuration;
+static unsigned intermediateFrames;
 @interface TestWindow : RocketWindow
 @end
 @implementation TestWindow
 - (void)setFrame:(NSRect)frame display:(BOOL)display animate:(BOOL)animate {
     ++resizeCalls;
     requestedAnimation=animate;
-    [super setFrame:frame display:display animate:animate];
+    // Exercise the animation path in a test window even on runners that
+    // request reduced motion. Never write a system accessibility preference.
+    double start=NSProcessInfo.processInfo.systemUptime;
+    [super setFrame:frame display:display animate:(animate || exerciseAnimation)];
+    lastDuration=NSProcessInfo.processInfo.systemUptime-start;
 }
 @end
 
@@ -72,6 +79,25 @@ int main(void) {
         assert(NSEqualRects(original,[window frame]));
         printf("WebKit -> AppKit: %.0f -> %.0f -> %.0f pt, animation=%d, invalid command rejected\n",
                original.size.width,compact.size.width,[window frame].size.width,motion);
+        // Use the same messages with native animation enabled. Do not
+        // depend on a particular frame rate or a precise wall-clock time.
+        exerciseAnimation=YES;
+        id observer=[[NSNotificationCenter defaultCenter]
+            addObserverForName:NSWindowDidResizeNotification object:window queue:nil
+            usingBlock:^(NSNotification *note) {
+                double width=[window frame].size.width;
+                if (width>420 && width<original.size.width) ++intermediateFrames;
+            }];
+        [view evaluateJavaScript:@"send('compact')" completionHandler:nil];
+        waitForTitle(@"compact-resized");
+        assert(NSEqualRects(compact,[window frame]));
+        double collapseTime=lastDuration;
+        [view evaluateJavaScript:@"send('expand')" completionHandler:nil];
+        waitForTitle(@"expand-resized");
+        assert(resizeCalls==4 && NSEqualRects(original,[window frame]));
+        [[NSNotificationCenter defaultCenter] removeObserver:observer];
+        printf("Animated frame changes: shrink %.3fs, restore %.3fs, intermediate notifications %u\n",
+               collapseTime,lastDuration,intermediateFrames);
         [window orderOut:nil];
     }
     return 0;
