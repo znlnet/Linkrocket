@@ -72,9 +72,9 @@ func (p *launchPlan) outbound(n Node, tag string) (object, error) {
 		p.outbounds = append(p.outbounds, ob)
 	}
 	p.rules = append(p.rules, object{"inbound": []string{entry}, "action": "route", "outbound": tag})
-	return object{"protocol": "socks", "tag": tag, "settings": object{"servers": []object{{
-		"address": "127.0.0.1", "port": port, "users": []object{{"user": user, "pass": pass}},
-	}}}}, nil
+	return object{"protocol": "socks", "tag": tag, "settings": object{
+		"address": "127.0.0.1", "port": port, "user": user, "pass": pass,
+	}}, nil
 }
 
 func (p *launchPlan) config() ([]byte, error) {

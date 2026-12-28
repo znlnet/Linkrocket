@@ -266,6 +266,36 @@ class VPNManager: ObservableObject {
         manager.connection.stopVPNTunnel()
     }
 
+    @MainActor func directTCP(_ data: Data) async -> Int {
+        // Reading preferences does not create a VPN configuration. Never
+        // start or reconnect a tunnel just to test the node list.
+        let active: NEVPNConnection
+        if let current = manager as? NETunnelProviderManager {
+            active = current.connection
+        } else {
+            do {
+                let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+                guard let existing = managers.first else { return await DirectTCP.measure(data) }
+                active = existing.connection
+            } catch { return 0 }
+        }
+        switch active.status {
+        case .disconnected, .invalid:
+            return await DirectTCP.measure(data)
+        case .connected:
+            guard let session = active as? NETunnelProviderSession else { return 0 }
+            return await withCheckedContinuation { continuation in
+                do {
+                    try session.sendProviderMessage(data) { reply in
+                        let text = reply.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                        continuation.resume(returning: Int(text) ?? 0)
+                    }
+                } catch { continuation.resume(returning: 0) }
+            }
+        default: return 0
+        }
+    }
+
     /// Status map matching StatusEventHandler / Dart `CoreStatus.fromEvent`.
     func statusPayload() -> [String: String] {
         switch state {

@@ -24,6 +24,15 @@ public class PlatformMethodHandler: NSObject, FlutterPlugin {
     
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {
+        case "direct_tcp":
+            guard let args = call.arguments as? [String: Any],
+                  let host = args["host"] as? String, let port = args["port"] as? Int,
+                  let data = try? JSONSerialization.data(withJSONObject: ["op": "direct_tcp", "host": host, "port": port])
+            else { result(0); return }
+            Task { @MainActor in
+                let delay = await VPNManager.shared.directTCP(data)
+                result(delay)
+            }
         case "get_paths":
             result(getPaths(args: call.arguments) as NSDictionary)
         default:

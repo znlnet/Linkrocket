@@ -23,7 +23,9 @@
 		03E392BB2ADDA00F000ADF15 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E392BA2ADDA00F000ADF15 /* PacketTunnelProvider.swift */; };
 		03E392CC2ADDE078000ADF15 /* ExtensionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E392CB2ADDE078000ADF15 /* ExtensionProvider.swift */; };
 		03E392CF2ADDEFC8000ADF15 /* FilePath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E392CE2ADDEFC8000ADF15 /* FilePath.swift */; };
+		BD54F2CF2ADDEFC8000ADF15 /* DirectTCP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD54F2CE2ADDEFC8000ADF15 /* DirectTCP.swift */; };
 		03E392D02ADDF1BD000ADF15 /* FilePath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E392CE2ADDEFC8000ADF15 /* FilePath.swift */; };
+		BD54F2D02ADDF1BD000ADF15 /* DirectTCP.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD54F2CE2ADDEFC8000ADF15 /* DirectTCP.swift */; };
 		03E392D22ADDF1F4000ADF15 /* ExtensionPlatformInterface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E392D12ADDF1F4000ADF15 /* ExtensionPlatformInterface.swift */; };
 		03E392D42ADDF262000ADF15 /* Extension+RunBlocking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E392D32ADDF262000ADF15 /* Extension+RunBlocking.swift */; };
 		0736958B2B3AC96D007249BE /* Bundle+Properties.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0736958A2B3AC96D007249BE /* Bundle+Properties.swift */; };
@@ -107,6 +109,7 @@
 		03E392C72ADDA26A000ADF15 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		03E392CB2ADDE078000ADF15 /* ExtensionProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionProvider.swift; sourceTree = "<group>"; };
 		03E392CE2ADDEFC8000ADF15 /* FilePath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePath.swift; sourceTree = "<group>"; };
+		BD54F2CE2ADDEFC8000ADF15 /* DirectTCP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectTCP.swift; sourceTree = "<group>"; };
 		03E392D12ADDF1F4000ADF15 /* ExtensionPlatformInterface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionPlatformInterface.swift; sourceTree = "<group>"; };
 		03E392D32ADDF262000ADF15 /* Extension+RunBlocking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Extension+RunBlocking.swift"; sourceTree = "<group>"; };
 		040FA3EB0673B72D60CC7145 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
@@ -270,6 +273,7 @@
 			isa = PBXGroup;
 			children = (
 				03E392CE2ADDEFC8000ADF15 /* FilePath.swift */,
+				BD54F2CE2ADDEFC8000ADF15 /* DirectTCP.swift */,
 				D703EE922B764EA3001D88B3 /* CommandClient.swift */,
 				D7CC50852B768C50006BC140 /* Outbound.swift */,
 			);
@@ -677,6 +681,7 @@
 				03E392CC2ADDE078000ADF15 /* ExtensionProvider.swift in Sources */,
 				03E392BB2ADDA00F000ADF15 /* PacketTunnelProvider.swift in Sources */,
 				03E392CF2ADDEFC8000ADF15 /* FilePath.swift in Sources */,
+				BD54F2CF2ADDEFC8000ADF15 /* DirectTCP.swift in Sources */,
 				03E392D42ADDF262000ADF15 /* Extension+RunBlocking.swift in Sources */,
 				03B516762AE762F700EA47E2 /* Logger.swift in Sources */,
 			);
@@ -712,6 +717,7 @@
 				03B516672AE6B93A00EA47E2 /* MethodHandler.swift in Sources */,
 				03B5166D2AE7325500EA47E2 /* LogsEventHandler.swift in Sources */,
 				03E392D02ADDF1BD000ADF15 /* FilePath.swift in Sources */,
+				BD54F2D02ADDF1BD000ADF15 /* DirectTCP.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				03B5167D2AE7AC6200EA47E2 /* GroupsEventHandler.swift in Sources */,
 			);

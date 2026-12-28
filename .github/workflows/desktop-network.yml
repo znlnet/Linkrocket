@@ -40,3 +40,9 @@ jobs:
           touch ui.html
           go test -c -o "$testApp/Local Check"
           "$testApp/Local Check" -test.v -test.timeout=120s -test.run '^Test(Applications|DirectProbe|Protocol|LoopbackVLESS)'
+      - name: Compile the shared iOS TCP probe and check Swift syntax
+        run: |
+          set -euo pipefail
+          xcrun swiftc -typecheck ios/Shared/DirectTCP.swift
+          xcrun swiftc -frontend -parse ios/Runner/Handlers/PlatformMethodHandler.swift ios/Runner/VPN/VPNManager.swift ios/HiddifyPacketTunnel/PacketTunnelProvider.swift
+          plutil -lint ios/Runner.xcodeproj/project.pbxproj

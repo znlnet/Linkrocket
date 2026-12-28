@@ -36,7 +36,8 @@ class PacketTunnelProvider: ExtensionProvider {
         case "stats":
             return "\(upload),\(download)".data(using: .utf8)!
         default:
-            return nil
+            let ms = await DirectTCP.measure(messageData)
+            return Data(String(ms).utf8)
         }
     }
 }
