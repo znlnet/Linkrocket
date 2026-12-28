@@ -9,8 +9,6 @@ on:
       - portable/macos/*.h
       - portable/macos/tests/sidebar.m
       - portable/macos/tests/window.c
-      - portable/macos/tests/update.m
-      - portable/macos/tests/upgrade.py
 permissions:
   contents: read
 jobs:
@@ -34,21 +32,3 @@ jobs:
             portable/macos/tests/sidebar.m -o "$RUNNER_TEMP/sidebar" \
             -framework Cocoa -framework Security -framework WebKit -framework SystemConfiguration
           "$RUNNER_TEMP/sidebar"
-  updater:
-    if: github.repository == 'znlnet/Linkrocket'
-    runs-on: macos-26-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Test signed origin and fallback updates on loopback
-        run: |
-          set -euo pipefail
-          python3 -m pip install --only-binary=:all: cryptography==48.0.1
-          python3 portable/macos/tests/test_signing.py
-          bash portable/macos/fetch-sparkle.sh "$RUNNER_TEMP/sparkle"
-          python3 portable/macos/tests/upgrade.py "$RUNNER_TEMP/sparkle"

@@ -217,3 +217,38 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Linkrocket $VERSION · macOS" \
             --notes-file RELEASE_NOTES.md
+
+  mirrors:
+    # Read-only availability report. No signing credentials or GitHub token
+    # are sent to mirrors. Never install or extract their responses.
+    needs: [web, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: Compare public mirrors with the signed release
+        working-directory: dist
+        env:
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/znlnet/Linkrocket/releases"
+          for host in ghfast.top ghproxy.net; do
+            for arch in arm64 x86_64; do
+              feed="appcast-$arch.xml"
+              zip="Linkrocket-$VERSION-macOS-$arch.zip"
+              for path in "latest/download/$feed" "download/linkrocket-v$VERSION/$zip"; do
+                file=${path##*/}
+                if curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 6 --max-time 36 \
+                    --max-filesize "$(stat -c %s "$file")" -o "$RUNNER_TEMP/mirror" "https://$host/$base/$path" \
+                    && cmp -s "$file" "$RUNNER_TEMP/mirror"; then
+                  echo "$host matches $file"
+                else
+                  echo "::warning::$host could not serve an identical $file from this runner"
+                fi
+              done
+            done
+          done
