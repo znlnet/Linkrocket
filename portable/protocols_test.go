@@ -2,13 +2,15 @@ package main
 
 import (
 	"bufio"
-	"context"
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -82,16 +84,28 @@ func TestProtocolMacBridge(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
+	stage := make(chan string, 10)
+	defer func() {
+		for len(stage) > 0 {
+			t.Log(<-stage)
+		}
+	}()
 	go func() {
 		c, err := ln.Accept()
 		if err != nil {
 			return
 		}
+		stage <- "HTTP fixture accepted TCP"
 		defer c.Close()
 		c.SetDeadline(time.Now().Add(5 * time.Second))
 		r := bufio.NewReader(c)
 		req, e := http.ReadRequest(r)
-		if e != nil || req.Method != "CONNECT" || req.Host != "check.invalid:80" || req.Header.Get("Proxy-Authorization") != "Basic dXNlcjpwYXNz" {
+		if e != nil {
+			stage <- "missing HTTP CONNECT"
+			return
+		}
+		stage <- fmt.Sprintf("method=%s host=%s auth=%v", req.Method, req.Host, req.Header.Get("Proxy-Authorization") == "Basic dXNlcjpwYXNz")
+		if req.Method != "CONNECT" || req.Host != "check.invalid:443" || req.Header.Get("Proxy-Authorization") != "Basic dXNlcjpwYXNz" {
 			return
 		}
 		io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n")
@@ -103,10 +117,9 @@ func TestProtocolMacBridge(t *testing.T) {
 	a.c.Smart = false
 	send(t, a, Action{Op: "add", Text: "http://user:pass@" + ln.Addr().String() + "#Fixture"})
 	send(t, a, Action{Op: "start"})
-	proxy, _ := url.Parse("http://" + proxyAddr)
+	proxy, _ := url.Parse("socks5://" + proxyAddr)
 	client := http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}, Timeout: 6 * time.Second}
-	req, _ := http.NewRequestWithContext(context.Background(), "GET", "http://check.invalid/", nil)
-	r, err := client.Do(req)
+	r, err := client.Get("http://check.invalid:443/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,5 +127,26 @@ func TestProtocolMacBridge(t *testing.T) {
 	b, _ := io.ReadAll(r.Body)
 	if string(b) != "fixture" {
 		t.Fatalf("mixed -> Xray -> Hiddify -> fixture failed (%d)", r.StatusCode)
+	}
+}
+
+// Verify Xray's current flat SOCKS outbound independently of the Hiddify runtime.
+func TestProtocolBridgeConfig(t *testing.T) {
+	a := testApp(t)
+	nodes, err := a.t.parse(t.Context(), []byte("socks://user:pass@127.0.0.1:12345#Test"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := new(launchPlan)
+	defer plan.close()
+	payload, err := buildConfig(nodes[0], Config{Smart: true}, 18888, false, nil, map[string]string{}, false, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(a.t.Engine, "run", "-test", "-format", "json", "-c", "stdin:")
+	cmd.Dir = a.t.Assets
+	cmd.Stdin = bytes.NewReader(payload)
+	if cmd.Run() != nil {
+		t.Fatal("invalid bridge settings")
 	}
 }
