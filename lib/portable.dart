@@ -108,6 +108,7 @@ class _PortableState extends State<Portable> {
     routing = (
       preset: s['routingPreset'] as String,
       title: s['routingTitle'] as String,
+      enhanced: s['enhanced'] == true,
       customCount: s['customCount'] as int,
     );
     theme = ThemeMode.values.byName(s['theme'] as String);

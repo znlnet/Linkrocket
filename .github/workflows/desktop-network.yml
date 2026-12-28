@@ -46,4 +46,4 @@ jobs:
           cd "$GITHUB_WORKSPACE/portable"
           touch ui.html
           go test -c -o "$testApp/Local Check"
-          "$testApp/Local Check" -test.v -test.timeout=120s -test.run '^Test(Applications|DirectProbe|Protocol|LoopbackVLESS)'
+          "$testApp/Local Check" -test.v -test.timeout=120s -test.run '^Test(Applications|DirectProbe|Protocol|LoopbackVLESS|Enhanced)'

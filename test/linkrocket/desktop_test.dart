@@ -141,6 +141,7 @@ void main() {
           'running': true,
           'policy': policy,
           'preset': {
+            'enhancedAvailable': true,
             'choices': {
               'sr_cnip': {'title': '国内外划分', 'count': 391, 'final': 'proxy'},
               white: {'title': '白名单 + 去广告', 'count': 61648, 'final': 'proxy'},
@@ -192,6 +193,7 @@ void main() {
       await tap(find.byTooltip('关闭'));
       expect(writes, 0);
       await tap(find.text('打开'));
+      await tap(find.text('增强分流'));
       await tap(card(black));
       await tap(find.text('保存策略'));
       expect(find.text('未能保存策略'), findsOneWidget);
@@ -199,6 +201,7 @@ void main() {
       await tap(find.text('保存策略'));
       expect(find.byType(NetworkPanel), findsNothing);
       expect(policy['preset'], black);
+      expect(policy['enhanced'], isTrue);
       expect((policy['rules'] as List).single, {'match': 'keep.invalid', 'direct': true});
       expect(policy['groups'], {'AI': 'direct'});
       expect(writes, 2);
@@ -241,7 +244,7 @@ void main() {
             up: 0,
             when: null,
             smart: smart,
-            routing: (preset: 'sr_top500_whitelist_ad', title: '白名单 + 去广告', customCount: 2),
+            routing: (preset: 'sr_top500_whitelist_ad', title: '白名单 + 去广告', customCount: 2, enhanced: false),
             theme: ThemeMode.light,
             sources: const [(id: 'id', name: 'fixture', remote: true, count: 1)],
             toggle: () {},

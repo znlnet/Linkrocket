@@ -25,18 +25,30 @@ class MobileRouting {
     if (!choices.containsKey(id)) throw const FormatException('请选择分流方案');
     final row = choices[id] as Map;
     final direct = row['final'] == 'direct';
-    final data = await rootBundle.load('$_root$id.json.gz');
-    final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    Future<List<int>> asset(String name) async {
+      final data = await rootBundle.load('$_root$name.json.gz');
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+
+    final bytes = await asset(id);
+    final extra = input['enhanced'] == true ? await asset('enhanced') : null;
     final policy = <String, dynamic>{
       'preset': id,
+      'enhanced': extra != null,
       'rules': input['rules'] ?? [],
       'groups': input['groups'] ?? <String, String>{},
     };
-    final binary = await Isolate.run(() => compile(bytes, policy, groups, direct));
+    final binary = await Isolate.run(() => compile(bytes, policy, groups, direct, extra));
     return MobileRouting(policy, choices, groups, RouteRule.fromBuffer(binary).rules);
   }
 
-  static List<int> compile(List<int> bytes, Map<String, dynamic> policy, Map<String, dynamic> groups, bool direct) {
+  static List<int> compile(
+    List<int> bytes,
+    Map<String, dynamic> policy,
+    Map<String, dynamic> groups,
+    bool direct,
+    List<int>? extra,
+  ) {
     final rules = <Rule>[];
     void add(Rule rule) {
       rule.enabled = true;
@@ -84,9 +96,12 @@ class MobileRouting {
     }
     final active = policy['groups'] as Map;
     final blocks = jsonDecode(utf8.decode(gzip.decode(bytes))) as List;
+    if (extra != null) {
+      blocks.addAll(jsonDecode(utf8.decode(gzip.decode(extra))) as List);
+    }
     for (final b in blocks.cast<Map>()) {
       final dest = b['dest'] as String;
-      final action = active[dest] ?? groups[dest] ?? dest;
+      final action = groups.containsKey(dest) ? (active[dest] ?? groups[dest]) : dest;
       final rule = Rule(
         outbound: switch (action) {
           'direct' => Outbound.direct,
@@ -96,7 +111,7 @@ class MobileRouting {
       );
       for (final v in (b['values'] as List).cast<String>()) {
         if (v == 'geoip:cn') {
-          rule.ruleSets.add('https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/country/geoip-cn.srs');
+          rule.ruleSets.add('https://cdn.jsdelivr.net/gh/hiddify/hiddify-geo@rule-set/country/geoip-cn.srs');
         } else if (b['kind'] == 'ip') {
           rule.ipCidrs.add(v);
         } else if (v.startsWith('domain:')) {

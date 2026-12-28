@@ -1,7 +1,7 @@
 part of 'dashboard.dart';
 
 /// The saved selection, independent of whether smart routing is currently in use.
-typedef RoutingSummary = ({String preset, String title, int customCount});
+typedef RoutingSummary = ({String preset, String title, int customCount, bool enhanced});
 
 String routingDescription(String preset) => switch (preset) {
   'sr_cnip' || 'sr_cnip_ad' || 'sr_ad_only' => '国内 IP 直连，其他请求默认走节点。',
@@ -31,6 +31,8 @@ class _RuleSummary extends StatelessWidget {
         ? '节点已暂停，进入本机代理的请求会直连。'
         : !smart
         ? '全局代理下，局域网直连，其余走当前节点。'
+        : selection.enhanced
+        ? '原规则优先，国内清单直连，GFW 清单走节点，其余按原方案。'
         : routingDescription(selection.preset);
     final (icon, tone) = _schemeIcon(c, selection.preset);
     final color = enabled ? tone : hint(c);
@@ -65,6 +67,7 @@ class _RuleSummary extends StatelessWidget {
                               Flexible(child: Text(selection.title, style: face(14, semi, ink(c)))),
                             ],
                           ),
+                          if (enabled && selection.enhanced) Text('增强分流', style: face(12, semi, color)),
                           if (!enabled || selection.customCount > 0)
                             DecoratedBox(
                               decoration: BoxDecoration(

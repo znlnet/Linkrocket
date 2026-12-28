@@ -60,6 +60,10 @@ def verify(apk):
         prefix='assets/flutter_assets/assets/linkrocket_rules/'
         profiles=json.loads(z.read(prefix+'index.json'))['profiles']
         check(len(profiles)==14,'14 routing choices')
+        extra=json.loads(gzip.decompress(z.read(prefix+'enhanced.json.gz')))
+        check([(b['kind'],b['dest'],len(b['values'])) for b in extra] ==
+              [('domain','direct',108097),('domain','proxy',4537)], 'optional routing lists')
+        check(prefix+'Routing-loyal.txt' in content, 'Loyalsoldier license')
         for profile in profiles:
             blocks=json.loads(gzip.decompress(z.read(prefix+profile+'.json.gz')))
             check(sum(len(b['values']) for b in blocks)==profiles[profile]['count'],profile+' rule count')

@@ -83,23 +83,34 @@ func TestOfflinePresets(t *testing.T) {
 	send(t, a, Action{Op: "start"})
 	key, _ := json.Marshal([]string{a.c.Source, "Berlin"})
 	for k, p := range book.Profiles {
-		t.Run(k, func(t *testing.T) {
-			policy := &Policy{Preset: k, Groups: map[string]string{"AI": string(key), "YOUTUBE": "direct"}}
-			if e := a.handle(context.Background(), Action{Op: "policy", Policy: policy}); e != nil {
-				t.Fatal(e)
-			}
-			if a.run == nil {
-				t.Fatal("not running")
-			}
-			var parsed struct{ Outbounds []struct{ Tag string } }
-			b, err := engineConfig(*a.c.current(), a.c, 19898, true, book, map[string]string{})
-			if err != nil || json.Unmarshal(b, &parsed) != nil || (parsed.Outbounds[0].Tag == "direct") != (p.Final == "direct") {
-				t.Fatal("default route", err)
-			}
-			if k == "lazy_group" && len(parsed.Outbounds) != 3 {
-				t.Error("missing bound node")
-			}
-		})
+		for _, enabled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/enhanced=%t", k, enabled), func(t *testing.T) {
+				policy := &Policy{Preset: k, Enhanced: enabled, Groups: map[string]string{"AI": string(key), "YOUTUBE": "direct"}}
+				if e := a.handle(context.Background(), Action{Op: "policy", Policy: policy}); e != nil {
+					t.Fatal(e)
+				}
+				if a.run == nil || a.status()["enhanced"] != enabled {
+					t.Fatal("running policy does not match status")
+				}
+				var parsed struct {
+					Outbounds []struct{ Tag string }
+					Routing   struct {
+						DomainStrategy string
+						Rules          []json.RawMessage
+					}
+				}
+				b, err := engineConfig(*a.c.current(), a.c, 19898, true, book, map[string]string{})
+				if err != nil || json.Unmarshal(b, &parsed) != nil || (parsed.Outbounds[0].Tag == "direct") != (p.Final == "direct") {
+					t.Fatal("default route", err)
+				}
+				if (parsed.Routing.DomainStrategy == "IPOnDemand") != enabled || len(parsed.Routing.Rules) != 1+len(p.Rules)+map[bool]int{true: 2}[enabled] {
+					t.Fatal("unexpected policy layers")
+				}
+				if k == "lazy_group" && len(parsed.Outbounds) != 3 {
+					t.Error("missing bound node")
+				}
+			})
+		}
 	}
 	send(t, a, Action{Op: "policy", Policy: &Policy{Rules: []Route{{"local.invalid", true}}}})
 	proxy, _ := url.Parse("http://" + proxyAddr)

@@ -65,6 +65,7 @@ func (a *App) status() object {
 	// and policy RPC. Never include custom hosts, bindings or access logs.
 	s["routingPreset"], s["routingTitle"] = "region", "区域分流"
 	s["customCount"] = len(a.c.Policy.Rules)
+	s["enhanced"] = a.c.Policy.Enhanced
 	if a.book != nil {
 		id := a.c.Policy.profile()
 		s["routingPreset"], s["routingTitle"] = id, a.book.Profiles[id].Title

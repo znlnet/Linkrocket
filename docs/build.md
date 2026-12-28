@@ -43,6 +43,8 @@ codesign --verify --strict --deep --verbose=2 build/linkrocket-mac/Linkrocket.ap
 lipo -archs build/linkrocket-mac/Linkrocket.app/Contents/MacOS/Linkrocket
 ```
 
+离线分流规则从 jsDelivr 获取，下载失败或 SHA-256 不符时改试 GitHub 原始文件。两者都不符合 [锁定的摘要](../portable/macos/rules.lock.json) 时终止构建。手机端同样使用这批输入。
+
 基础包保存在 `build/linkrocket-mac/`，使用临时签名。脚本检查核心与规则归档的 SHA-256。Linux 交叉构建、双架构拆包、Sparkle 签名和安装验证详见 [Mac 打包说明](../portable/macos/README.md)。向用户分发时使用下方的 GitHub Actions 发布流程。
 
 ## Windows

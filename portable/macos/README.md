@@ -1,4 +1,4 @@
-# Linkrocket 0.2.11 · macOS 测试版
+# Linkrocket 0.2.12 · macOS 测试版
 
 最低系统版本为 macOS 14，应用 ID 为 `dev.linkrocket.portable`。请先阅读 [安装和使用说明](使用说明.txt)。
 
@@ -11,7 +11,7 @@
 3. 若代理正切换或未能恢复系统设置，取消安装。否则自动退出并由 Sparkle 安装和重启。节点、订阅与策略独立存储，重启后保持断开。系统可能要求网络设置或应用目录的授权。
 4. 测试版使用项目自行签发的代码签名证书，未经 Apple 公证。签名连续性无法保证每台 Mac 都放行。应用不会关闭系统安全防护或要求用户信任自签根证书。
 
-每次检查从 GitHub 开始。更新列表与安装包分别处理网络重试，依次使用 `ghfast.top` 和 `ghproxy.net`。镜像只提供相同文件，签名列表内的地址仍必须是本仓库的官方发布地址。网络重试只复用对完全相同条目的确认。详见[更新隐私说明](../../docs/privacy.md)。
+每次检查从 GitHub 开始。更新列表与安装包分别处理网络重试，依次使用 `ghproxy.net` 和 `ghfast.top`。镜像只提供相同文件，签名列表内的地址仍必须是本仓库的官方发布地址。网络重试只复用对完全相同条目的确认。详见[更新隐私说明](../../docs/privacy.md)。
 
 ## 维护者发布流程
 
@@ -40,7 +40,7 @@
 
 ## 分流与日志
 
-点首页模式开关下方的规则卡片或从「日志与策略」进入「分流策略」，可比较 14 套 Johnshall 离线分流方案。选择后点「保存策略」生效。默认采用国内外划分加去广告，可叠加 200 条自定义域名、IP 和 CIDR 规则。服务策略组可选固定节点、当前节点或直连。智能模式优先匹配域名，再通过 IPIfNonMatch 匹配 IP，私有 IP 优先直连。全局模式旁路策略。Xray 的路由次序与上游 no-resolve 行为并不完全等同。详见 [规则说明](../../docs/routing.md)。
+点首页模式开关下方的规则卡片或从「日志与策略」进入「分流策略」，可比较 14 套 Johnshall 离线分流方案。选择后点「保存策略」生效。默认采用国内外划分加去广告，可叠加 200 条自定义域名、IP 和 CIDR 规则。服务策略组可选固定节点、当前节点或直连。智能模式优先匹配原有域名规则，再匹配 IP。可选「增强分流」在这些规则之后、默认出口之前检查 Loyalsoldier 的国内和 GFW 清单，不额外拦截广告。全局模式旁路策略。Xray 的路由次序与上游 no-resolve 行为并不完全等同。详见 [规则说明](../../docs/routing.md)。
 
 连接日志按实际出站标签区分直连、指定节点与拦截，默认关闭。地址显示及复制从受保护的控制接口按需读取。请同时阅读 [隐私说明](../../docs/privacy.md)。
 
@@ -86,7 +86,7 @@ hdiutil verify build/linkrocket-mac/Linkrocket.dmg
 
 ```sh
 python3 portable/macos/package.py
-python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.11-macOS-Universal.zip
+python3 portable/macos/check_package.py build/linkrocket-mac/Linkrocket-0.2.12-macOS-Universal.zip
 ```
 
 本次 Apple 芯片 ZIP 中的主程序、控制程序、解析器、Xray 和 Hiddify Core 均检查了可执行权限、Mach-O 签名代码页、嵌套代码及资源摘要。共享逻辑在 Linux 上执行测试，含并发检测、HTTP 与 SOCKS5 经本地 VLESS 的回环转发、导入、来源限制、订阅更新失败和配置加密读写。回环测试用的端点是本地测试程序。
@@ -115,7 +115,7 @@ lsof -nP -iTCP:17890 -sTCP:LISTEN
 以下命令从完整的双架构测试包生成两个独立压缩包。输入文件保持不变。脚本提取所有程序和动态库中对应的 CPU 代码，保留共用资源，再逐个重新临时签名。Mac 端用 codesign 检查，Linux 端按本项目脚本核对代码页和资源摘要。
 
 ```sh
-python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.11-macOS-Universal.zip --out build/mac-split
+python3 portable/macos/split.py build/linkrocket-mac/Linkrocket-0.2.12-macOS-Universal.zip --out build/mac-split
 ```
 
 如只需要一个架构，可在末尾添加 `--arch arm64` 或 `--arch x86_64`。本地测试包不执行自动发布。

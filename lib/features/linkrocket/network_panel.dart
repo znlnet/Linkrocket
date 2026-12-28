@@ -92,8 +92,11 @@ class _NetworkPanelState extends State<NetworkPanel> {
   String savedPreset = 'sr_cnip_ad';
   int presetFilter = 0;
   bool customDirty = false;
+  bool canEnhance = false;
+  bool enhanced = false;
+  bool savedEnhanced = false;
   bool showGroups = false;
-  bool get dirty => customDirty || preset != savedPreset || match.text.trim().isNotEmpty;
+  bool get dirty => customDirty || enhanced != savedEnhanced || preset != savedPreset || match.text.trim().isNotEmpty;
   bool direct = true;
   String query = '';
   String preset = 'sr_cnip_ad';
@@ -145,6 +148,8 @@ class _NetworkPanelState extends State<NetworkPanel> {
           bindings = Map<String, String>.from(p['groups'] as Map? ?? {});
           preset = (p['preset'] as String?)?.isNotEmpty == true ? p['preset'] as String : 'sr_cnip_ad';
           rules = [for (final it in p['rules'] as List? ?? []) Map<String, dynamic>.from(it as Map)];
+          canEnhance = book?['enhancedAvailable'] == true;
+          savedEnhanced = enhanced = canEnhance && p['enhanced'] == true;
           savedPreset = preset;
           customDirty = false;
           if (tab == 1 && choices.isEmpty) tab = 2;
@@ -410,7 +415,12 @@ class _NetworkPanelState extends State<NetworkPanel> {
       add();
     }
     await update('policy', {
-      'policy': {'preset': choices.isEmpty ? '' : preset, 'groups': bindings, 'rules': rules},
+      'policy': {
+        'preset': choices.isEmpty ? '' : preset,
+        'groups': bindings,
+        'rules': rules,
+        if (canEnhance) 'enhanced': enhanced,
+      },
     });
     if (!mounted) return;
     if (error != null && customDirty) setState(() => tab = 2);
@@ -439,6 +449,13 @@ class _NetworkPanelState extends State<NetworkPanel> {
               : _PresetPicker(
                   choices: choices,
                   selected: preset,
+                  enhanced: enhanced,
+                  onEnhance: canEnhance
+                      ? (value) => setState(() {
+                          enhanced = value;
+                          error = null;
+                        })
+                      : null,
                   saved: savedPreset,
                   filter: presetFilter,
                   onFilter: (v) => setState(() => presetFilter = v),

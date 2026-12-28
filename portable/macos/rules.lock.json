@@ -1,6 +1,9 @@
 {
   "apple/LICENSE": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
   "apple/rule/Shadowrocket/AppleNews/AppleNews.list": "ec57625e5b938396b92034c0d71eadbd0c4a1adbff8243f05d8bb97441ad1b26",
+  "loyal/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+  "loyal/direct-list.txt": "e22f0c097850312f9c143c025b2f9044eac9e1774625fea5669fc8c25f7aed6c",
+  "loyal/gfw.txt": "b896550a49ee33694a7bd51425effb74b4edc16a23614df96b4fed971ce1ff56",
   "rules/LICENSE": "626ea4883bb8c9289cbfd7d335d17ab72dbb973d9893a5d0ea1a3bc2effa7e32",
   "rules/lazy.conf": "f2a35a96fe58dee737cba2b5a5f3f4311424abca66fcafd40970ac02cb7d97e5",
   "rules/lazy_group.conf": "72883ca12e7b68a291e08ff5aa45146252a2f87398bc2171571d71ae34125f5e",

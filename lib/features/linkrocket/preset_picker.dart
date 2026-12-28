@@ -35,6 +35,8 @@ class _PresetPicker extends StatelessWidget {
   const _PresetPicker({
     required this.choices,
     required this.selected,
+    required this.enhanced,
+    required this.onEnhance,
     required this.saved,
     required this.filter,
     required this.onFilter,
@@ -43,6 +45,8 @@ class _PresetPicker extends StatelessWidget {
 
   final Map<String, dynamic> choices;
   final String selected;
+  final bool enhanced;
+  final ValueChanged<bool>? onEnhance;
   final String saved;
   final int filter;
   final ValueChanged<int> onFilter;
@@ -99,13 +103,32 @@ class _PresetPicker extends StatelessWidget {
               : LayoutBuilder(
                   builder: (c, bounds) {
                     final count = bounds.maxWidth >= 600 && MediaQuery.textScalerOf(c).scale(14) < 18 ? 2 : 1;
+                    final header = onEnhance != null ? 1 : 0;
                     return ListView.separated(
                       key: ValueKey(filter),
                       padding: const EdgeInsets.only(top: 2, bottom: 4),
-                      itemCount: (ids.length / count).ceil(),
+                      itemCount: header + (ids.length / count).ceil(),
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (c, row) {
-                        final i = row * count;
+                        if (row < header) {
+                          return Material(
+                            color: enhanced ? tint(c) : paper(c),
+                            shape: shape(16).copyWith(side: BorderSide(color: enhanced ? accent(c) : line(c))),
+                            clipBehavior: Clip.antiAlias,
+                            child: SwitchListTile.adaptive(
+                              key: const ValueKey('enhanced-routing'),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                              title: Text('增强分流', style: face(15, semi, ink(c))),
+                              subtitle: Text(
+                                '原规则未命中时，国内清单直连，GFW 清单走节点。其余流量和去广告沿用原方案。\nLoyalsoldier · 离线清单',
+                                style: face(12, FontWeight.w400, hint(c)),
+                              ),
+                              value: enhanced,
+                              onChanged: onEnhance,
+                            ),
+                          );
+                        }
+                        final i = (row - header) * count;
                         if (count == 1) return card(c, ids[i]);
                         return IntrinsicHeight(
                           child: Row(

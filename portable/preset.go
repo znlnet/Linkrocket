@@ -9,7 +9,7 @@ import (
 )
 
 // Offline data produced by macos/rules.py from the locked upstream files.
-const presetDigest = "33a00e5c3502d8c24d4d6028aaf784587c73d2385eac77d4306d383e12b873f1"
+const presetDigest = "64c8d5eace214d986ea32d018159f70fa9ff8fd02e50d14f3659becc0aa2050b"
 
 var badPreset = errors.New("分流规则不完整，请重新安装应用")
 
@@ -20,7 +20,13 @@ type routingProfile struct {
 	Rules        []ruleBlock
 	Skipped      map[string]int
 }
+type supplementalBlock struct {
+	Kind, Dest string
+	Values     json.RawMessage
+}
+
 type preset struct {
+	Enhanced []supplementalBlock
 	Profiles map[string]routingProfile
 	Groups   map[string]string
 	Sets     map[string]json.RawMessage
@@ -32,11 +38,24 @@ func readPreset(path string) (*preset, error) {
 		return nil, badPreset
 	}
 	p := new(preset)
-	if json.Unmarshal(b, p) != nil || len(p.Profiles) != 14 || len(p.Groups) != 17 {
+	if json.Unmarshal(b, p) != nil || len(p.Profiles) != 14 || len(p.Groups) != 17 || !p.hasEnhancement() {
 		return nil, badPreset
 	}
 	return p, nil
 }
+func (p *preset) hasEnhancement() bool {
+	if p == nil || len(p.Enhanced) != 2 {
+		return false
+	}
+	for i, dest := range []string{"direct", "proxy"} {
+		b := p.Enhanced[i]
+		if b.Kind != "domain" || b.Dest != dest || len(b.Values) <= 2 || b.Values[0] != '[' {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *preset) metadata() object {
 	if p == nil {
 		return nil
@@ -45,7 +64,7 @@ func (p *preset) metadata() object {
 	for k, v := range p.Profiles {
 		choices[k] = object{"title": v.Title, "count": v.Count, "skipped": v.Skipped, "final": v.Final}
 	}
-	return object{"choices": choices, "groups": p.Groups}
+	return object{"choices": choices, "groups": p.Groups, "enhancedAvailable": p.hasEnhancement()}
 }
 func (p Policy) profile() string {
 	if p.Preset == "" {
@@ -54,6 +73,9 @@ func (p Policy) profile() string {
 	return p.Preset
 }
 func (p Policy) validate(book *preset) error {
+	if p.Enhanced && !book.hasEnhancement() {
+		return badPreset
+	}
 	if book == nil {
 		if p.Preset != "" || len(p.Groups) > 0 {
 			return badPreset

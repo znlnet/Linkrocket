@@ -96,7 +96,7 @@ def verify(path, architecture='universal'):
         manifest=z.read(prefix+'_CodeSignature/CodeResources')
         sealed=plistlib.loads(manifest)['files2']
         check({'Resources/Linkrocket.icns','Resources/geoip.dat','Resources/geosite.dat','Resources/licenses/Hiddify-App.md','Resources/licenses/Hiddify-Core.md','Resources/licenses/Xray-Core.txt'}<=set(sealed),'resources')
-        check(hashlib.sha256(z.read(prefix+'Resources/routing.json')).hexdigest()=='33a00e5c3502d8c24d4d6028aaf784587c73d2385eac77d4306d383e12b873f1','routing data')
+        check(hashlib.sha256(z.read(prefix+'Resources/routing.json')).hexdigest()=='64c8d5eace214d986ea32d018159f70fa9ff8fd02e50d14f3659becc0aa2050b','routing data')
         binaries=['MacOS/Linkrocket','Helpers/controller','Helpers/parser','Helpers/xray','Frameworks/hiddify-core.dylib']
         for n in binaries:
             f=z.getinfo(prefix+n)

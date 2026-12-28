@@ -11,7 +11,7 @@ static NSString *updateSource(NSString *original, NSUInteger index) {
     NSURL *base=[[NSURL URLWithString:original] URLByDeletingLastPathComponent];
     return [[base URLByAppendingPathComponent:[NSString stringWithFormat:@"cdn%lu/%@",(unsigned long)index,original.lastPathComponent]] absoluteString];
 #else
-    NSArray *mirrors=@[@"https://ghfast.top/",@"https://ghproxy.net/"];
+    NSArray *mirrors=@[@"https://ghproxy.net/",@"https://ghfast.top/"];
     if (index>mirrors.count || ![original hasPrefix:@"https://github.com/znlnet/Linkrocket/releases/"]) return nil;
     NSURL *url=[NSURL URLWithString:original];
     if (url.query || url.fragment || url.user || url.password) return nil;

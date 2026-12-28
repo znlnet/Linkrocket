@@ -12,6 +12,8 @@ def prepare(cache,out):
         res=Path(tmp)
         compile_rules(cache,res)
         obj=json.loads((res/'routing.json').read_bytes())
+        extra=json.dumps(obj.pop('enhanced'),ensure_ascii=False,separators=(',',':')).encode()
+        (out/'enhanced.json.gz').write_bytes(gzip.compress(extra,mtime=0))
         for name,p in obj['profiles'].items():
             rows=p.pop('rules')
             for row in rows:

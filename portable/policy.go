@@ -9,9 +9,10 @@ import (
 
 // The zero value enables the bundled smart policy and ad filtering.
 type Policy struct {
-	Preset string            `json:"preset"`
-	Groups map[string]string `json:"groups"`
-	Rules  []Route           `json:"rules"`
+	Enhanced bool              `json:"enhanced,omitempty"`
+	Preset   string            `json:"preset"`
+	Groups   map[string]string `json:"groups"`
+	Rules    []Route           `json:"rules"`
 }
 type Route struct {
 	Match  string `json:"match"`
@@ -52,7 +53,7 @@ func (p Policy) normalized() (Policy, error) {
 	if len(p.Rules) > 200 {
 		return Policy{}, errors.New("最多保存 200 条分流规则")
 	}
-	out := Policy{Preset: p.Preset, Groups: p.Groups}
+	out := Policy{Preset: p.Preset, Groups: p.Groups, Enhanced: p.Enhanced}
 	seen := map[string]bool{}
 	for i, r := range p.Rules {
 		v, ok := canonicalMatch(r.Match)
@@ -109,4 +110,33 @@ func routing(smart bool, p Policy, book *preset, choices map[string]string) (obj
 		}
 	}
 	return object{"domainStrategy": strategy, "rules": rules}, nil
+}
+
+// IPIfNonMatch resolves only after every domain rule has missed. Merely
+// appending more domains would let those domains beat existing IP rules.
+// Preserve the original domain pass on the normal inlet, then resolve at
+// the first IP rule, then use the two supplemental lists before FINAL.
+// Application-specific rules retain their own LAN / reject / node order.
+func enhanceRouting(route object, book *preset) error {
+	if !book.hasEnhancement() {
+		return badPreset
+	}
+	rows := route["rules"].([]object)
+	ordered := make([]object, 0, len(rows)+2)
+	remaining := make([]object, 0, len(rows))
+	for _, r := range rows {
+		if r["domain"] != nil && r["inboundTag"] == nil {
+			r["inboundTag"] = []string{"client"}
+			ordered = append(ordered, r)
+		} else {
+			remaining = append(remaining, r)
+		}
+	}
+	ordered = append(ordered, remaining...)
+	for i, tag := range []string{"direct", "selected"} {
+		ordered = append(ordered, object{"type": "field", "domain": book.Enhanced[i].Values, "outboundTag": tag})
+	}
+	route["domainStrategy"] = "IPOnDemand"
+	route["rules"] = ordered
+	return nil
 }

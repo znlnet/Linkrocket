@@ -11,29 +11,53 @@ void main() {
     () async {
       final initial = await MobileRouting.load({});
       expect(initial.choices.length, 14);
+      expect(initial.policy['enhanced'], isFalse);
       expect(initial.groups.length, 17);
       for (final name in initial.choices.keys) {
-        final chosen = await MobileRouting.load({
-          'preset': name,
-          'groups': {'AI': 'direct'},
-          'rules': [
-            {'match': 'manual.invalid', 'direct': true},
-            {'match': '192.0.2.0/24', 'direct': false},
-          ],
-        });
-        final rules = chosen.merge([
-          Rule(name: 'builtin:bypassLan', enabled: true),
-          Rule(name: 'builtin:bypassRegion', enabled: true),
-        ]).toList();
-        expect(rules.first.name, 'builtin:bypassLan');
-        expect(rules[1].domainSuffixes.single, 'manual.invalid');
-        expect(rules[2].ipCidrs.single, '192.0.2.0/24');
-        expect(rules.any((r) => r.name == 'builtin:bypassRegion'), isFalse);
-        expect(rules.every((r) => r.enabled), isTrue);
-        if (name == 'lazy_group') expect(rules[3].outbound, Outbound.direct);
-        if (name == 'sr_cnip_ad') expect(rules.any((r) => r.outbound == Outbound.block), isTrue);
-        final payload = utf8.encode(jsonEncode(RouteRule(rules: rules).toProto3Json()));
-        expect(payload.length, lessThan(4 * 1024 * 1024));
+        for (final enhanced in [false, true]) {
+          final chosen = await MobileRouting.load({
+            'enhanced': enhanced,
+            'preset': name,
+            'groups': {'AI': 'direct'},
+            'rules': [
+              {'match': 'manual.invalid', 'direct': true},
+              {'match': '192.0.2.0/24', 'direct': false},
+            ],
+          });
+          final rules = chosen.merge([
+            Rule(name: 'builtin:bypassLan', enabled: true),
+            Rule(name: 'builtin:bypassRegion', enabled: true),
+          ]).toList();
+          expect(rules.first.name, 'builtin:bypassLan');
+          expect(rules[1].domainSuffixes.single, 'manual.invalid');
+          expect(rules[2].ipCidrs.single, '192.0.2.0/24');
+          expect(rules.any((r) => r.name == 'builtin:bypassRegion'), isFalse);
+          expect(rules.every((r) => r.enabled), isTrue);
+          if (name == 'sr_cnip') {
+            expect(
+              rules.expand((r) => r.ruleSets),
+              contains('https://cdn.jsdelivr.net/gh/hiddify/hiddify-geo@rule-set/country/geoip-cn.srs'),
+            );
+          }
+          if (name == 'lazy_group') expect(rules[3].outbound, Outbound.direct);
+          if (name == 'sr_cnip_ad') expect(rules.any((r) => r.outbound == Outbound.block), isTrue);
+          expect(chosen.policy['enhanced'], enhanced);
+          final direct = (chosen.choices[name] as Map)['final'] == 'direct';
+          if (direct) expect(rules.last.portRanges.single, '1:65535');
+          if (enhanced) {
+            final end = rules.length - (direct ? 1 : 0);
+            final cn = rules[end - 2];
+            final gfw = rules[end - 1];
+            expect(cn.outbound, Outbound.direct);
+            expect(cn.domainSuffixes.length + cn.domains.length + cn.domainRegexes.length, 108097);
+            expect(cn.domainRegexes, hasLength(3));
+            expect(cn.domains, hasLength(44));
+            expect(gfw.outbound, Outbound.proxy);
+            expect(gfw.domainSuffixes, hasLength(4537));
+          }
+          final payload = utf8.encode(jsonEncode(RouteRule(rules: rules).toProto3Json()));
+          expect(payload.length, lessThan(4 * 1024 * 1024), reason: name);
+        }
       }
       await expectLater(MobileRouting.load({'preset': 'bad'}), throwsFormatException);
       await expectLater(

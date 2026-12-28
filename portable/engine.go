@@ -89,7 +89,7 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 			return nil, err
 		}
 		prof := book.Profiles[c.Policy.profile()]
-		// Xray sends unmatched requests to its first outbound after IPIfNonMatch.
+		// Xray sends unmatched requests to its first outbound.
 		if prof.Final == "direct" {
 			outbounds[0], outbounds[1] = outbounds[1], outbounds[0]
 		}
@@ -147,6 +147,11 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 	if !diagnostic && c.Smart && appPort > 0 {
 		inbounds = append(inbounds, inbound("application", appPort))
 		prioritizeApplications(route)
+	}
+	if !diagnostic && c.Smart && c.Policy.Enhanced {
+		if err := enhanceRouting(route, book); err != nil {
+			return nil, err
+		}
 	}
 	return json.Marshal(object{
 		"log":       log,

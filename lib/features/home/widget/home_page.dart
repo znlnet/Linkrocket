@@ -193,7 +193,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       'recording': ref.read(mobileRecording),
       'smart': ref.read(ConfigOptions.rocketSmart),
       'running': ref.read(serviceRunningProvider),
-      'preset': {'choices': current.choices, 'groups': current.groups},
+      'preset': {'choices': current.choices, 'groups': current.groups, 'enhancedAvailable': true},
     };
   }
 
@@ -399,6 +399,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           : (
               preset: preset,
               title: (routing.choices[preset] as Map)['title'] as String,
+              enhanced: routing.policy['enhanced'] == true,
               customCount: (routing.policy['rules'] as List).length,
             ),
       phase: phase,
