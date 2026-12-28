@@ -17,6 +17,7 @@ import 'package:hiddify/features/linkrocket/dashboard.dart';
 import 'package:hiddify/features/linkrocket/mobile_network.dart';
 import 'package:hiddify/features/linkrocket/nodes.dart';
 import 'package:hiddify/features/linkrocket/qr.dart';
+import 'package:hiddify/features/linkrocket/tcp_latency.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -45,6 +46,8 @@ final _offlineNodes = FutureProvider.autoDispose.family<List<RocketNode>, Profil
 Future<List<RocketNode>> _parse(String id, String source, String raw) =>
     Isolate.run(() => indexProfile(id, source, raw));
 
+Future<Map<String, TcpTarget>> _targets(String raw, Set<String> tags) => Isolate.run(() => tcpTargets(raw, tags));
+
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
   @override
@@ -59,6 +62,38 @@ class _HomePageState extends ConsumerState<HomePage> {
   Timer? timeout;
   bool switching = false;
   bool sent = false;
+  ProfileEntity? measured;
+  Map<String, int> delays = {};
+  int revision = 0;
+
+  Future<void> ping(ProfileEntity? profile, Iterable<RocketNode> nodes) async {
+    if (profile == null) {
+      toast('请先选择节点来源');
+      return;
+    }
+    final token = ++revision;
+    final tags = nodes.map((n) => n.tag).toSet();
+    final repo = await ref.read(profileRepositoryProvider.future);
+    final raw = (await repo.getRawConfig(profile.id).run()).getOrElse((_) => '');
+    var targets = await _targets(raw, tags);
+    if (targets.isEmpty) {
+      final built = (await repo.generateConfig(profile.id).run()).getOrElse((_) => '');
+      targets = await _targets(built, tags);
+    }
+    if (!mounted || token != revision || ref.read(activeProfileProvider).valueOrNull != profile) return;
+    if (targets.isEmpty) {
+      toast('当前来源没有可直接测量的 TCP 节点');
+      return;
+    }
+    final results = await probeTcp(targets);
+    if (!mounted || token != revision || ref.read(activeProfileProvider).valueOrNull != profile) return;
+    setState(() {
+      measured = profile;
+      delays = results;
+    });
+    if (results.values.every((v) => v == 0)) toast('无法取得直连网络，未经过代理测速');
+  }
+
   @override
   void initState() {
     super.initState();
@@ -261,6 +296,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     final p = updateProfileNotifierProvider(profile.id);
     await ref.read(p.notifier).updateProfile(profile);
     if (mounted && !ref.read(p).hasError) {
+      revision++;
+      if (measured?.id == profile.id) measured = null;
       ref.invalidate(_offlineNodes(profile));
       toast('订阅已更新');
     }
@@ -327,12 +364,18 @@ class _HomePageState extends ConsumerState<HomePage> {
             o.tag,
             p is RemoteProfileEntity ? p.name : '',
             o.type,
-            ms: o.urlTestDelay,
             flag: o.ipinfo.countryCode,
           );
         }
       }
-      nodes.addAll(rows.values);
+      for (final n in rows.values) {
+        final ms = measured == p ? delays[n.tag] : null;
+        nodes.add(
+          ms == null
+              ? n
+              : RocketNode(n.profile, n.tag, n.source, n.protocol, ms: ms, flag: n.flag, isFallback: n.isFallback),
+        );
+      }
       sources.add((id: p.id, name: p.name, remote: p is RemoteProfileEntity, count: rows.length));
     }
     final current = nodes.where((n) => n.profile == active?.id);
@@ -378,13 +421,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       favorite: pin,
       loading: loading,
       busy: switching || busy || sent,
-      ping: () {
-        if (group == null) {
-          toast('正在读取当前配置');
-          return;
-        }
-        ref.read(proxiesOverviewNotifierProvider.notifier).urlTest(group.tag);
-      },
+      ping: () => ping(active, current),
       refresh: (id) => refresh(profiles.firstWhere((p) => p.id == id)),
       remove: (id) => remove(profiles.firstWhere((p) => p.id == id)),
       network: Platform.isAndroid || Platform.isIOS ? network : null,

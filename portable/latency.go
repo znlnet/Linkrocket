@@ -57,7 +57,7 @@ func (a *App) pingCurrent(parent context.Context) error {
 	}
 	a.mu.Unlock()
 	if len(index) == 0 {
-		return invalid
+		return errors.New("当前来源没有可直接测量的 TCP 节点")
 	}
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()

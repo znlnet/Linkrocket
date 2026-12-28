@@ -108,6 +108,7 @@ func TestLoopbackVLESS(t *testing.T) {
 		t.Error("no traffic measured")
 	}
 	send(t, a, Action{Op: "smart", Value: true})
+	checkAppRouting(t, a)
 	send(t, a, Action{Op: "stop"})
 	ln, err := net.Listen("tcp4", proxyAddr)
 	if err != nil {

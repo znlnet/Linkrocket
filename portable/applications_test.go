@@ -3,11 +3,15 @@ package main
 import (
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestApplications(t *testing.T) {
@@ -84,4 +88,61 @@ func TestApplicationsMacOwner(t *testing.T) {
 	if !matcher.match(other.RemoteAddr().String()) {
 		t.Fatal("did not recognize caller's own bundle")
 	}
+}
+
+// In the Mac CI job this test executable lives inside a synthetic user .app.
+// No actual user applications, system preferences or remote hosts are needed.
+func checkAppRouting(t *testing.T, a *App) {
+	exe, _ := os.Executable()
+	home, _, fixture := strings.Cut(exe, "/Applications/Fixture Browser.app/Contents/")
+	if runtime.GOOS != "darwin" || !fixture {
+		return
+	}
+	t.Setenv("HOME", home)
+	a.macVersion = "test"
+	var ids []string
+	for _, app := range applicationList() {
+		if app.Name == "Fixture Browser" && app.Scope == "个人" {
+			ids = append(ids, app.ID)
+		}
+	}
+	if len(ids) != 1 {
+		t.Fatal("test bundle missing")
+	}
+	a.book = &preset{
+		Profiles: map[string]routingProfile{"sr_cnip_ad": {Final: "direct", Rules: []ruleBlock{{Kind: "domain", Key: "ads", Dest: "reject"}}}},
+		Sets:     map[string]json.RawMessage{"ads": json.RawMessage(`["domain:ads.invalid"]`)},
+	}
+	a.c.Policy = Policy{Rules: []Route{{"check.invalid", true}}}
+	send(t, a, Action{Op: "setApplications", Applications: ids})
+	if a.run.apps == nil {
+		t.Fatal("missing application matcher")
+	}
+	proxy, _ := url.Parse("http://" + proxyAddr)
+	client := http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true}, Timeout: 4 * time.Second}
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	defer local.Close()
+	a.activity.clear()
+	for _, req := range []struct {
+		url  string
+		code int
+	}{{"http://check.invalid/", 403}, {local.URL, 204}, {"http://ads.invalid/", 0}} {
+		r, err := client.Get(req.url)
+		if r != nil {
+			r.Body.Close()
+		}
+		if req.code != 0 && (err != nil || r.StatusCode != req.code) {
+			t.Fatalf("unexpected route for %s (%v)", req.url, err)
+		}
+	}
+	time.Sleep(150 * time.Millisecond)
+	visits := a.activity.recent()
+	if len(visits) != 3 || !visits[0].Blocked || visits[1].Via != "" || visits[2].Via != "test" {
+		t.Fatalf("incorrect app routes %+v", visits)
+	}
+	send(t, a, Action{Op: "setApplications"})
+	if a.run.apps != nil {
+		t.Fatal("application matching still enabled")
+	}
+	t.Log("app overrides direct rule; LAN stays direct and ads remain blocked")
 }

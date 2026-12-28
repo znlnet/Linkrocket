@@ -75,14 +75,10 @@ func stripEarlyData(stream object) bool {
 }
 
 func engineConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string) ([]byte, error) {
-	return buildConfig(n, c, port, capture, book, labels, false)
+	return buildConfig(n, c, port, capture, book, labels, false, 0)
 }
-func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string, diagnostic bool, plans ...*launchPlan) ([]byte, error) {
-	var plan *launchPlan
-	if len(plans) > 0 {
-		plan = plans[0]
-	}
-	ob, err := plan.outbound(n, "selected")
+func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string, diagnostic bool, appPort int) ([]byte, error) {
+	ob, err := n.outbound("selected")
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +115,7 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 					continue
 				}
 				tag := fmt.Sprintf("group%d", len(outbounds))
-				extra, err := plan.outbound(*node, tag)
+				extra, err := node.outbound(tag)
 				if err != nil {
 					return nil, err
 				}
@@ -148,8 +144,8 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 		return object{"tag": tag, "protocol": "mixed", "listen": "127.0.0.1", "port": p, "settings": object{"udp": false}}
 	}
 	inbounds := []object{inbound("client", port)}
-	if !diagnostic && c.Smart && plan != nil && plan.appPort > 0 {
-		inbounds = append(inbounds, inbound("application", plan.appPort))
+	if !diagnostic && c.Smart && appPort > 0 {
+		inbounds = append(inbounds, inbound("application", appPort))
 		prioritizeApplications(route)
 	}
 	return json.Marshal(object{
@@ -210,8 +206,7 @@ func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly b
 	}
 	addr := inner.Addr().(*net.TCPAddr)
 	var apps *appMatcher
-	plan := new(launchPlan)
-	defer plan.close()
+	var appPort int
 	var appBackend string
 	if !directOnly && diagnostics == nil && c.Smart && len(c.Applications) > 0 && bind == proxyAddr {
 		var roots []string
@@ -227,13 +222,12 @@ func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly b
 				return nil, errors.New("无法分配应用分流端口")
 			}
 			appBackend = second.Addr().String()
-			plan.appPort = second.Addr().(*net.TCPAddr).Port
+			appPort = second.Addr().(*net.TCPAddr).Port
 			apps = &appMatcher{roots: roots}
-			defer second.Close()
-			plan.sockets = append(plan.sockets, second)
+			second.Close()
 		}
 	}
-	defer inner.Close()
+	inner.Close()
 	labels := map[string]string{"selected": displayName(n.Name, n.Host)}
 	var b []byte
 	if directOnly {
@@ -244,22 +238,11 @@ func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly b
 			"outbounds": []object{{"protocol": "freedom", "tag": "direct"}},
 		})
 	} else {
-		b, e = buildConfig(n, c, addr.Port, a.recording, a.book, labels, diagnostics != nil, plan)
+		b, e = buildConfig(n, c, addr.Port, a.recording, a.book, labels, diagnostics != nil, appPort)
 	}
 	if e != nil {
 		return nil, e
 	}
-	sidecar, e := plan.start(t)
-	if e != nil {
-		return nil, e
-	}
-	defer func() {
-		if failed {
-			sidecar.stop()
-		}
-	}()
-	inner.Close()
-	plan.close()
 	cmd := exec.Command(t.Engine, "run", "-format", "json", "-c", "stdin:")
 	cmd.Stdin = bytes.NewReader(b)
 	if diagnostics != nil {
@@ -286,12 +269,8 @@ func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly b
 		release()
 		front.Close()
 		eng.closeClients()
-		sidecar.stop()
 		close(eng.done)
 	}()
-	if sidecar != nil {
-		go func() { <-sidecar.done; cmd.Process.Kill() }()
-	}
 	for i := 0; i < 120; i++ {
 		select {
 		case <-eng.done:

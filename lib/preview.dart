@@ -163,7 +163,7 @@ class _DemoState extends State<Demo> {
         }),
         setSmart: (b) => setState(() => smart = b),
         setTheme: (m) => setState(() => mode = m),
-        ping: ping,
+        ping: () async => ping(),
         add: add,
         refresh: ping,
         remove: (id) => setState(() {

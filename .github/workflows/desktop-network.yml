@@ -22,6 +22,12 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
+      - name: Compile the shared iOS TCP probe and check Swift syntax
+        run: |
+          set -euo pipefail
+          xcrun swiftc -typecheck ios/Shared/DirectTCP.swift
+          xcrun swiftc -frontend -parse ios/Runner/Handlers/PlatformMethodHandler.swift ios/Runner/VPN/VPNManager.swift ios/HiddifyPacketTunnel/PacketTunnelProvider.swift
+          plutil -lint ios/Runner.xcodeproj/project.pbxproj
       - name: Test with the pinned Hiddify and Xray binaries on loopback
         working-directory: portable
         run: |
@@ -34,15 +40,10 @@ jobs:
           export LINKROCKET_ENGINE="$RUNNER_TEMP/Linkrocket.app/Contents/Helpers/xray"
           export LINKROCKET_ASSETS="$RUNNER_TEMP/Linkrocket.app/Contents/Resources"
           export LINKROCKET_PRESET="$LINKROCKET_ASSETS/routing.json"
-          testApp="$RUNNER_TEMP/Fixture Browser.app/Contents/MacOS"
+          testApp="$RUNNER_TEMP/Home/Applications/Fixture Browser.app/Contents/MacOS"
           mkdir -p "$testApp"
+          touch "$testApp/../Info.plist"
           cd "$GITHUB_WORKSPACE/portable"
           touch ui.html
           go test -c -o "$testApp/Local Check"
           "$testApp/Local Check" -test.v -test.timeout=120s -test.run '^Test(Applications|DirectProbe|Protocol|LoopbackVLESS)'
-      - name: Compile the shared iOS TCP probe and check Swift syntax
-        run: |
-          set -euo pipefail
-          xcrun swiftc -typecheck ios/Shared/DirectTCP.swift
-          xcrun swiftc -frontend -parse ios/Runner/Handlers/PlatformMethodHandler.swift ios/Runner/VPN/VPNManager.swift ios/HiddifyPacketTunnel/PacketTunnelProvider.swift
-          plutil -lint ios/Runner.xcodeproj/project.pbxproj

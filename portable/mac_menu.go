@@ -148,7 +148,7 @@ func (menu *nodeMenu) snapshot(a *App) string {
 			menu.actions[token] = Action{Op: "select", ID: p.ID, Tag: n.Name}
 			label := displayName(n.Name, n.Host)
 			if label == "" {
-				label = strings.ToUpper(n.kind())
+				label = "VLESS"
 			}
 			seen[label]++
 			if seen[label] > 1 {

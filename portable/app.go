@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -189,7 +190,7 @@ func (a *App) handle(ctx context.Context, r Action) error {
 			return errors.New("节点来源已达上限")
 		}
 		p := Profile{ID: id(), Name: displayName(r.Name, ""), Hours: r.Hours}
-		if subscriptionURL(r.Text) {
+		if strings.HasPrefix(strings.ToLower(r.Text), "https://") {
 			p.URL = r.Text
 			if p.Hours < 0 || p.Hours > 720 {
 				return invalid

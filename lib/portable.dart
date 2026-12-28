@@ -248,8 +248,12 @@ class _PortableState extends State<Portable> {
         choose: (n) => call('select', {'id': n.profile, 'tag': n.tag}),
         toggle: () => call(phase == Phase.connected ? 'stop' : 'start'),
         ping: () async {
-          await network({'op': 'ping'});
-          if (mounted) await call('state');
+          try {
+            await network({'op': 'ping'});
+            if (mounted) await call('state');
+          } on FormatException catch (e) {
+            if (mounted) say(e.message.isEmpty ? '测速未完成，请稍后重试' : e.message);
+          }
         },
         refresh: (id) => call('refresh', {'id': id}),
         remove: (id) => call('remove', {'id': id}),

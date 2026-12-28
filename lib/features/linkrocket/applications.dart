@@ -12,7 +12,8 @@ class _ApplicationsState extends State<_Applications> {
   Set<String> chosen = {};
   String query = '';
   String? error;
-  bool loading = true, saving = false;
+  bool loading = true;
+  bool saving = false;
   @override
   void initState() {
     super.initState();
@@ -45,11 +46,12 @@ class _ApplicationsState extends State<_Applications> {
       await widget.request({'op': 'setApplications', 'applications': chosen.toList()});
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           saving = false;
           error = e is FormatException ? e.message : '保存未完成，请检查连接状态。';
         });
+      }
     }
   }
 

@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.util.Base64
 import com.google.gson.Gson
@@ -29,10 +30,15 @@ import com.hiddify.hiddify.utils.answerNow
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
+import java.util.concurrent.Executors
 
 
 class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     PluginRegistry.ActivityResultListener {
+    private val probes = Executors.newFixedThreadPool(8)
     private var channel: MethodChannel? = null
     private var activity: Activity? = null
     // the call that opened the battery optimization dialog, answered by onActivityResult
@@ -70,6 +76,7 @@ class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, 
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
+        probes.shutdown()
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
@@ -105,9 +112,40 @@ class PlatformSettingsHandler : FlutterPlugin, MethodChannel.MethodCallHandler, 
         @SerializedName("is-system-app") val isSystemApp: Boolean
     )
 
+    // Resolve and bind on the same non-VPN network. Do not change process
+    // routing or fall back to the tunnel when no direct network is available.
+    private fun tcpDelay(host: String, port: Int): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || host.isBlank() || port !in 1..65535) return 0
+        val cm = Application.connectivity
+        val network = cm.activeNetwork ?: return 0
+        if (cm.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) != true) return 0
+        val resolved = network.getAllByName(host).take(2)
+        for (address in resolved) {
+            try {
+                Socket(Proxy.NO_PROXY).use { socket ->
+                    network.bindSocket(socket)
+                    val target = InetSocketAddress(address, port)
+                    val started = System.nanoTime()
+                    socket.connect(target, 2500 / resolved.size)
+                    return ((System.nanoTime() - started) / 1_000_000L).toInt().coerceAtLeast(1)
+                }
+            } catch (_: java.io.IOException) { continue }
+        }
+        return 65000
+    }
+
     @SuppressLint("BatteryLife")
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "direct_tcp" -> {
+                val host = call.argument<String>("host") ?: return result.success(0)
+                val port = call.argument<Int>("port") ?: return result.success(0)
+                probes.execute {
+                    val delay = try { tcpDelay(host, port) } catch (_: SecurityException) { 0 }
+                        catch (_: java.io.IOException) { 65000 }
+                    result.success(delay)
+                }
+            }
             Trigger.IsIgnoringBatteryOptimizations.method -> {
                 result.answerNow(call.method) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

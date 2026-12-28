@@ -145,7 +145,7 @@ class RocketView extends StatefulWidget {
   final bool busy;
   final ThemeMode theme;
   final VoidCallback toggle;
-  final FutureOr<void> Function() ping;
+  final Future<void> Function() ping;
   final VoidCallback? advanced;
   final VoidCallback? proxyWindow;
   final NetworkCall? network;

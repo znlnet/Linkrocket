@@ -261,13 +261,14 @@ void main() {
             proxyWindow: mobile ? null : () {},
             network: (r) async {
               if (r['op'] == 'activity') return {'policy': <String, dynamic>{}, 'visits': <Map<String, dynamic>>[]};
-              if (r['op'] == 'applications')
+              if (r['op'] == 'applications') {
                 return {
                   'items': [
                     {'id': 'a', 'name': 'Example Browser', 'scope': '应用程序'},
                   ],
                   'selected': savedApps,
                 };
+              }
               if (r['op'] == 'setApplications') {
                 savedApps = r['applications'] as List<String>;
                 return {};

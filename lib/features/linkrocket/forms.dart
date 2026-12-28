@@ -372,7 +372,7 @@ class _AddState extends State<_Add> {
         ['添加节点', '粘贴链接', '', '添加订阅', '手动添加 VLESS'][step],
         [
           if (step == 0) ...[
-            option(Icons.content_paste_rounded, '从剪贴板导入', '多协议节点链接或 HTTPS 订阅', () {
+            option(Icons.content_paste_rounded, '从剪贴板导入', '支持 VLESS 链接和订阅地址', () {
               go(1);
               paste('链接');
             }),
@@ -383,7 +383,7 @@ class _AddState extends State<_Add> {
             divider,
             option(Icons.edit_outlined, '手动添加', '填写 VLESS 参数', () => go(4)),
           ],
-          if (step == 1) input('链接', placeholder: 'vless://、vmess://、ss://、trojan:// …', clip: true, lines: 4),
+          if (step == 1) input('链接', placeholder: 'vless://… 或 https://…', clip: true, lines: 4),
           if (step == 3) ...[
             input('订阅名称', placeholder: '可选'),
             input('订阅地址', placeholder: 'https://example.com/sub', clip: true),

@@ -59,7 +59,7 @@ func TestProbeNodeNoDirect(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "D3") {
 		t.Fatal(err)
 	}
-	b, err := buildConfig(n, a.c, 19000, false, nil, map[string]string{}, true)
+	b, err := buildConfig(n, a.c, 19000, false, nil, map[string]string{}, true, 0)
 	var cfg struct {
 		Outbounds []struct{ Protocol string }
 		Routing   struct{ Rules []any }
