@@ -26,7 +26,20 @@ def main(sdk):
         root = Path(temp).resolve()
         site = root/'Feed'
         site.mkdir()
-        server = ThreadingHTTPServer(('127.0.0.1',0),functools.partial(SimpleHTTPRequestHandler,directory=str(site)))
+        requests=[]
+        class Fixture(SimpleHTTPRequestHandler):
+            def do_GET(self):
+                route=self.path.split('?',1)[0]
+                requests.append(route)
+                # Healthy first upgrade. On the second, the feed and the
+                # archive independently fail on origin, and CDN 1 lacks the ZIP.
+                if route in ('/1.xml','/2.zip','/cdn1/2.zip'):
+                    self.send_error(503)
+                    return
+                if route in ('/cdn1/1.xml','/cdn2/2.zip'):
+                    self.path='/'+route.rsplit('/',1)[1]
+                super().do_GET()
+        server = ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Fixture,directory=str(site)))
         base = 'http://127.0.0.1:'+str(server.server_port)+'/'
         threading.Thread(target=server.serve_forever,daemon=True).start()
         machine = platform.machine()
@@ -80,7 +93,10 @@ def main(sdk):
             before=lines
             require(lines==expected[:len(lines)],'unexpected update sequence')
             if lines==expected:
-                print('Two consecutive signed updates and relaunches passed.')
+                require(requests[:2]==['/0.xml','/1.zip'], 'healthy origin contacted mirror')
+                require(requests[2:4]==['/1.xml','/cdn1/1.xml'], 'feed fallback order')
+                require([r for r in requests if r.endswith('2.zip')]==['/2.zip','/cdn1/2.zip','/cdn2/2.zip'], 'ZIP fallback order')
+                print('Two signed updates, origin-first feed and archive fallback, one approval each and relaunches passed.')
                 break
         else:
             raise RuntimeError('Sparkle update timed out')
