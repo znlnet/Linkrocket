@@ -68,7 +68,7 @@ func subscriptionText(data []byte) (string, error) {
 		var decoded []string
 		for _, line := range keep {
 			raw, ok := decodeText(line)
-			if !ok || !strings.HasPrefix(strings.ToLower(raw), "vless://") {
+			if !ok || shareTypes[schemeOf(raw)] == "" {
 				decoded = nil
 				break
 			}

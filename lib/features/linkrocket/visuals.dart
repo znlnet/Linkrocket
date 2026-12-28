@@ -35,7 +35,7 @@ class _Delay extends StatelessWidget {
       ms <= 0
           ? '—'
           : timeout
-          ? '超时'
+          ? '未连通'
           : '$ms ms',
       style: face(
         14,
@@ -95,10 +95,11 @@ class _OrbState extends State<_Orb> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
+  bool pressed = false;
   bool get working => [Phase.starting, Phase.reloading, Phase.stopping].contains(widget.phase);
   bool get idle => widget.phase == Phase.idle || widget.phase == Phase.failed;
   void update() {
-    if (idle || MediaQuery.disableAnimationsOf(context)) {
+    if ((!working && widget.phase != Phase.connected) || MediaQuery.disableAnimationsOf(context)) {
       a.stop();
       a.value = 0;
       return;
@@ -214,8 +215,21 @@ class _OrbState extends State<_Orb> with SingleTickerProviderStateMixin {
                     child: InkWell(
                       customBorder: const CircleBorder(),
                       onTap: widget.onTap,
+                      onHighlightChanged: (value) {
+                        if (mounted && value != pressed) setState(() => pressed = value);
+                      },
                       child: Center(
-                        child: CustomPaint(size: Size.square(s * .245), painter: _Power()),
+                        child: widget.phase == Phase.connected && !pressed
+                            ? CustomPaint(
+                                key: const ValueKey('rocket-flight'),
+                                size: Size.square(s * .74),
+                                painter: _Flight(a),
+                              )
+                            : CustomPaint(
+                                key: const ValueKey('rocket-power'),
+                                size: Size.square(s * .245),
+                                painter: _Power(),
+                              ),
                       ),
                     ),
                   ),
@@ -371,4 +385,103 @@ class _Chart extends CustomPainter {
 
   @override
   bool shouldRepaint(_Chart old) => series != old.series;
+}
+
+// Reuse the orbit clock so the two loops stop together under reduced motion.
+class _Flight extends CustomPainter {
+  _Flight(this.clock) : super(repaint: clock);
+  final Animation<double> clock;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cycle = clock.value * 6;
+    final phase = cycle * math.pi * 2;
+    canvas.save();
+    canvas.scale(size.width / 120);
+    canvas.translate(60, 60);
+    canvas.rotate(math.pi * .19);
+    final brush = Paint()..strokeCap = StrokeCap.round;
+    // Stagger the star trails and fade both ends before each wrap.
+    for (var i = 0; i < 14; i++) {
+      final x = (i.isEven ? -1 : 1) * (14.0 + (i * 17) % 33);
+      final length = math.sqrt(53 * 53 - x * x);
+      final t = (cycle * (1 + i % 3) + i * .618) % 1;
+      final y = (t * 2 - 1) * length;
+      brush
+        ..color = Colors.white.withValues(alpha: math.sin(math.pi * t) * .52)
+        ..strokeWidth = i % 4 == 0 ? 1.9 : 1.1;
+      canvas.drawLine(Offset(x, y), Offset(x, y - 2 - i % 6), brush);
+    }
+    canvas.translate(math.sin(phase) * 1.1, -2 + math.cos(phase) * 3.2);
+    final tail = 41 + 3 * math.sin(phase * 5) + 1.6 * math.sin(phase * 9);
+    brush.shader = const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xffffffff), Color(0xff8cf6ff), Color(0x008ad3ff)],
+    ).createShader(Rect.fromLTRB(-8, 20, 8, tail));
+    canvas.drawPath(
+      Path()
+        ..moveTo(-6, 20)
+        ..quadraticBezierTo(-5, 32, 0, tail)
+        ..quadraticBezierTo(5, 32, 6, 20)
+        ..close(),
+      brush,
+    );
+    brush.shader = null;
+    brush.color = const Color(0xffded8ff);
+    for (final sign in [-1.0, 1.0]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(11 * sign, 1)
+          ..quadraticBezierTo(23 * sign, 8, 19 * sign, 24)
+          ..lineTo(10 * sign, 16)
+          ..close(),
+        brush,
+      );
+    }
+    brush.color = Colors.white;
+    final hull = Path()
+      ..moveTo(0, -32)
+      ..cubicTo(11, -23, 14, -6, 8, 15)
+      ..quadraticBezierTo(0, 18, -8, 15)
+      ..cubicTo(-14, -6, -11, -23, 0, -32)
+      ..close();
+    canvas.drawPath(hull, brush);
+    brush.color = const Color(0xff7543f6);
+    canvas.drawCircle(const Offset(0, -9), 6, brush);
+    brush.color = const Color(0xffb9f6ff);
+    canvas.drawCircle(const Offset(-1.3, -10.6), 2.1, brush);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Flight old) => clock != old.clock;
+}
+
+class _PanelIcon extends CustomPainter {
+  const _PanelIcon(this.color, this.expand);
+  final Color color;
+  final bool expand;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTRB(1.5, 3, 21.5, 20), const Radius.circular(3.4)), p);
+    canvas.drawLine(const Offset(15, 3.5), const Offset(15, 19.5), p);
+    final d = expand ? -1.45 : 1.45;
+    canvas.drawPath(
+      Path()
+        ..moveTo(8.2 - d, 8.5)
+        ..lineTo(8.2 + d, 11.5)
+        ..lineTo(8.2 - d, 14.5),
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PanelIcon old) => color != old.color || expand != old.expand;
 }

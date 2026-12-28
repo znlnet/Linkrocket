@@ -83,6 +83,9 @@ func (w *accessWriter) accept(line string) {
 		return
 	}
 	target, tag, ok := strings.Cut(tail, " [client ")
+	if !ok {
+		target, tag, ok = strings.Cut(tail, " [application ")
+	}
 	if !ok || strings.ContainsAny(target, " \t\r\n") {
 		return
 	}

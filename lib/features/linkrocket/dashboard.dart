@@ -9,6 +9,7 @@ import 'package:hiddify/features/linkrocket/emoji_native.dart'
     if (dart.library.js_interop) 'package:hiddify/features/linkrocket/emoji_web.dart';
 import 'package:hiddify/features/linkrocket/nodes.dart';
 
+part 'applications.dart';
 part 'forms.dart';
 part 'network_panel.dart';
 part 'preset_picker.dart';
@@ -144,7 +145,7 @@ class RocketView extends StatefulWidget {
   final bool busy;
   final ThemeMode theme;
   final VoidCallback toggle;
-  final VoidCallback ping;
+  final FutureOr<void> Function() ping;
   final VoidCallback? advanced;
   final VoidCallback? proxyWindow;
   final NetworkCall? network;
@@ -246,7 +247,7 @@ class _RocketViewState extends State<RocketView> {
   final history = <int>[];
   final upload = <int>[];
   bool probing = false;
-  Timer? reset;
+  String protocol = '';
   @override
   void initState() {
     super.initState();
@@ -278,7 +279,6 @@ class _RocketViewState extends State<RocketView> {
 
   @override
   void dispose() {
-    reset?.cancel();
     search.dispose();
     scroll.dispose();
     super.dispose();
@@ -323,17 +323,16 @@ class _RocketViewState extends State<RocketView> {
     );
   }
 
-  void testDelay() {
-    if (widget.when == null) {
-      notice(context, '连接后可测试当前配置中的节点');
-      return;
-    }
+  Future<void> testDelay() async {
     if (probing) return;
     setState(() => probing = true);
-    widget.ping();
-    reset = Timer(const Duration(seconds: 2), () {
+    try {
+      await widget.ping();
+    } catch (_) {
+      if (mounted) notice(context, '无法测量当前来源的 TCP 延迟，请稍后重试');
+    } finally {
       if (mounted) setState(() => probing = false);
-    });
+    }
   }
 
   @override
@@ -526,7 +525,7 @@ class _RocketViewState extends State<RocketView> {
           IconButton(
             tooltip: collapsed || !wide ? '展开节点列表' : '收起节点列表',
             onPressed: resizing ? null : () => setCompact(wide && !collapsed),
-            icon: Icon(collapsed || !wide ? Icons.view_sidebar_outlined : Icons.view_sidebar_rounded, color: ink(c)),
+            icon: CustomPaint(size: const Size.square(23), painter: _PanelIcon(ink(c), collapsed || !wide)),
           ),
         IconButton(
           tooltip: night(c) ? '浅色模式' : '深色模式',
@@ -785,7 +784,13 @@ class _RocketViewState extends State<RocketView> {
   }
 
   Widget servers(BuildContext c, bool wide) {
+    final types = <String, int>{};
+    for (final node in widget.nodes) {
+      if (node.kind.isNotEmpty) types.update(node.kind, (n) => n + 1, ifAbsent: () => 1);
+    }
+    final active = types.length > 1 && types.containsKey(protocol) ? protocol : '';
     final list = filterNodes(widget.nodes, widget.stars, filter, search.text, sort);
+    if (active.isNotEmpty) list.removeWhere((n) => n.kind != active);
     final pad = wide ? 24.0 : 16.0;
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, wide ? 19 : 12, pad, 0),
@@ -804,6 +809,44 @@ class _RocketViewState extends State<RocketView> {
                 ),
               ),
               const Spacer(),
+              if (types.length > 1)
+                PopupMenuButton<String>(
+                  tooltip: '按协议筛选',
+                  initialValue: active,
+                  onSelected: (v) {
+                    setState(() => protocol = v);
+                    resetList();
+                  },
+                  itemBuilder: (_) => [
+                    for (final type in ['', ...(types.keys.toList()..sort())])
+                      CheckedPopupMenuItem(
+                        value: type,
+                        checked: active == type,
+                        child: Text(type.isEmpty ? '全部协议' : '$type · ${types[type]}'),
+                      ),
+                  ],
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: active.isEmpty ? tint(c) : accent(c).withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: wide ? 110 : 72),
+                          child: Text(
+                            active.isEmpty ? '协议' : active,
+                            overflow: TextOverflow.ellipsis,
+                            style: face(14, semi, accent(c)),
+                          ),
+                        ),
+                        Icon(Icons.expand_more, size: 16, color: accent(c)),
+                      ],
+                    ),
+                  ),
+                ),
               PopupMenuButton<int>(
                 tooltip: '排序',
                 initialValue: sort,
@@ -985,18 +1028,16 @@ class _RocketViewState extends State<RocketView> {
           SizedBox(
             height: wide ? 68 : 55,
             child: TextButton.icon(
-              onPressed: widget.nodes.isEmpty ? null : testDelay,
+              onPressed: widget.nodes.isEmpty || probing ? null : testDelay,
               icon: probing
                   ? const SizedBox.square(dimension: 17, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.bolt_rounded),
               label: Text(
                 probing
                     ? '测速中…'
-                    : widget.proxyWindow != null
-                    ? '当前来源 TCP 延迟'
-                    : widget.demo || widget.sources.length <= 1
-                    ? '全部测速'
-                    : '当前配置测速',
+                    : widget.demo
+                    ? '模拟测速'
+                    : '当前来源 · TCP 直连测速',
                 style: face(16, semi),
               ),
             ),

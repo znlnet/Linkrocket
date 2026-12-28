@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hiddify/features/linkrocket/dashboard.dart';
@@ -209,6 +211,9 @@ void main() {
       addTearDown(t.view.resetDevicePixelRatio);
       addTearDown(t.view.resetPhysicalSize);
       const node = RocketNode('id', 'HK01', 'fixture', 'VLESS');
+      final finished = Completer<void>();
+      var probes = 0;
+      var savedApps = <String>[];
       int reveals = 0;
       int checks = 0;
       final resize = <bool>[];
@@ -244,7 +249,10 @@ void main() {
             favorite: (_) {},
             setSmart: (_) {},
             setTheme: (_) {},
-            ping: () {},
+            ping: () async {
+              probes++;
+              await finished.future;
+            },
             add: (_) async => true,
             scan: () async => null,
             remove: (_) {},
@@ -253,6 +261,17 @@ void main() {
             proxyWindow: mobile ? null : () {},
             network: (r) async {
               if (r['op'] == 'activity') return {'policy': <String, dynamic>{}, 'visits': <Map<String, dynamic>>[]};
+              if (r['op'] == 'applications')
+                return {
+                  'items': [
+                    {'id': 'a', 'name': 'Example Browser', 'scope': '应用程序'},
+                  ],
+                  'selected': savedApps,
+                };
+              if (r['op'] == 'setApplications') {
+                savedApps = r['applications'] as List<String>;
+                return {};
+              }
               expect(r['op'], 'address');
               reveals++;
               return {'address': 'https://example.invalid/private'};
@@ -260,6 +279,28 @@ void main() {
           ),
         ),
       );
+      Future<void> probe() async {
+        await t.tap(find.text('当前来源 · TCP 直连测速'));
+        await t.pump(const Duration(seconds: 3));
+        expect(probes, 1);
+        expect(find.text('测速中…'), findsOneWidget);
+        finished.complete();
+        await t.pumpAndSettle();
+        expect(find.text('测速中…'), findsNothing);
+      }
+
+      await show(mode: 'held', phase: Phase.connected);
+      await t.pump();
+      final flight = find.byKey(const ValueKey('rocket-flight'));
+      final power = find.byKey(const ValueKey('rocket-power'));
+      expect(flight, findsOneWidget);
+      final press = await t.startGesture(t.getCenter(flight));
+      await t.pump(const Duration(milliseconds: 130));
+      expect(power, findsOneWidget);
+      expect(flight, findsNothing);
+      await press.cancel();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(flight, findsOneWidget);
       if (!mobile) {
         await show(mode: 'held', phase: Phase.connected);
         await t.pump();
@@ -277,6 +318,7 @@ void main() {
       }
       await show(smart: false);
       await t.pumpAndSettle();
+      expect(power, findsOneWidget);
       expect(find.text('分流已暂停'), findsOneWidget);
       expect(find.textContaining('白名单内的网站'), findsNothing);
       await show();
@@ -313,10 +355,12 @@ void main() {
         await t.tap(find.text('节点'));
         await t.pumpAndSettle();
         expect(find.text('HK01'), findsOneWidget);
+        await probe();
         await t.tap(find.text('设置'));
         await t.pumpAndSettle();
       } else {
         expect(find.text('HK01'), findsNWidgets(2));
+        await probe();
         await tap('收起节点列表');
         expect(t.view.physicalSize.width, 420);
         expect(find.text('HK01'), findsOneWidget);
@@ -341,6 +385,13 @@ void main() {
         await t.tap(find.text('检查更新'));
         await t.pumpAndSettle();
         expect(checks, 1);
+        await t.tap(find.text('代理软件列表'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Example Browser'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('保存列表'));
+        await t.pumpAndSettle();
+        expect(savedApps, ['a']);
       }
       await tap('订阅地址');
       expect(reveals, 0);

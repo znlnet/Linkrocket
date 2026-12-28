@@ -56,10 +56,19 @@ class _PreferencesState extends State<_Preferences> {
         const SizedBox(height: 6),
         Text(
           v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS
-              ? '连接时默认设置系统网页代理，普通断开时恢复。菜单栏可先「检测当前节点」，或用「仅用代理浏览器」避免修改网络。选择「本次运行保持系统代理」后，断开会切为直连，退出时恢复系统设置。此版本不会创建 VPN。'
+              ? '连接时默认设置系统网页代理。暂停后保留本机代理并直连，退出时恢复。可在菜单栏选择「完全断开并还原」。'
               : '启动后可打开独立的代理浏览器，或在其他应用中填写上方地址。系统代理保持不变。关闭控制窗口会停止代理。',
           style: face(13, FontWeight.w400, hint(c)),
         ),
+        if (v.clientVersion != null && v.network != null)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.apps_outlined, color: accent(c)),
+            title: const Text('代理软件列表'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () =>
+                showDialog<void>(context: c, barrierDismissible: false, builder: (_) => _Applications(v.network!)),
+          ),
         Divider(height: 28, color: line(c)),
       ],
       Text('外观', style: face(15, semi, hint(c))),
@@ -363,7 +372,7 @@ class _AddState extends State<_Add> {
         ['添加节点', '粘贴链接', '', '添加订阅', '手动添加 VLESS'][step],
         [
           if (step == 0) ...[
-            option(Icons.content_paste_rounded, '从剪贴板导入', '支持 VLESS 链接和订阅地址', () {
+            option(Icons.content_paste_rounded, '从剪贴板导入', '多协议节点链接或 HTTPS 订阅', () {
               go(1);
               paste('链接');
             }),
@@ -374,7 +383,7 @@ class _AddState extends State<_Add> {
             divider,
             option(Icons.edit_outlined, '手动添加', '填写 VLESS 参数', () => go(4)),
           ],
-          if (step == 1) input('链接', placeholder: 'vless://… 或 https://…', clip: true, lines: 4),
+          if (step == 1) input('链接', placeholder: 'vless://、vmess://、ss://、trojan:// …', clip: true, lines: 4),
           if (step == 3) ...[
             input('订阅名称', placeholder: '可选'),
             input('订阅地址', placeholder: 'https://example.com/sub', clip: true),

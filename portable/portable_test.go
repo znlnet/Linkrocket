@@ -76,7 +76,9 @@ func TestLoopbackVLESS(t *testing.T) {
 	send(t, a, Action{Op: "add", Text: testLink(listen.String(), "test")})
 	send(t, a, Action{Op: "record", Value: true})
 	send(t, a, Action{Op: "start"})
-	send(t, a, Action{Op: "ping"})
+	if err := a.pingCurrent(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if a.c.current().MS < 1 || a.c.current().MS >= 65000 {
 		t.Error("TCP latency not measured")
 	}

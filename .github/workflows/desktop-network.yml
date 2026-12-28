@@ -1,0 +1,42 @@
+name: Test Linkrocket local routing on Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [linkrocket]
+    paths:
+      - '.github/workflows/desktop-network.yml'
+      - 'portable/*.go'
+      - 'ios/Shared/DirectTCP.swift'
+permissions:
+  contents: read
+jobs:
+  loopback:
+    if: github.repository == 'znlnet/Linkrocket'
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Test with the pinned Hiddify and Xray binaries on loopback
+        working-directory: portable
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --retry 3 -fsSL -o fixture.zip https://github.com/znlnet/Linkrocket/releases/download/linkrocket-v0.2.10/Linkrocket-0.2.10-macOS-x86_64.zip
+          echo "b92f16e3a364b01b34d820d658e2b4f30326620e5d7054a4bf2a912b1b2c65da  fixture.zip" | shasum -a 256 -c -
+          ditto -x -k fixture.zip .
+          export LINKROCKET_PARSER="$RUNNER_TEMP/Linkrocket.app/Contents/Helpers/parser"
+          export LINKROCKET_ENGINE="$RUNNER_TEMP/Linkrocket.app/Contents/Helpers/xray"
+          export LINKROCKET_ASSETS="$RUNNER_TEMP/Linkrocket.app/Contents/Resources"
+          export LINKROCKET_PRESET="$LINKROCKET_ASSETS/routing.json"
+          testApp="$RUNNER_TEMP/Fixture Browser.app/Contents/MacOS"
+          mkdir -p "$testApp"
+          cd "$GITHUB_WORKSPACE/portable"
+          touch ui.html
+          go test -c -o "$testApp/Local Check"
+          "$testApp/Local Check" -test.v -test.timeout=120s -test.run '^Test(Applications|DirectProbe|Protocol|LoopbackVLESS)'

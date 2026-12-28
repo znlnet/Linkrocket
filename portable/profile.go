@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,12 +23,13 @@ import (
 
 type object = map[string]any
 type Node struct {
+	Protocol   string `json:",omitempty"`
 	Name       string
 	Host       string
 	Port       string
 	Raw        json.RawMessage
 	Star       bool
-	MS         int
+	MS         int  `json:"-"`
 	StandardWS bool `json:",omitempty"`
 }
 type Profile struct {
@@ -39,6 +39,7 @@ type Profile struct {
 	Nodes         []Node
 }
 type Config struct {
+	Applications       []string `json:",omitempty"`
 	Policy             Policy
 	Smart              bool
 	Theme, Source, Tag string
@@ -47,7 +48,7 @@ type Config struct {
 }
 type Tools struct{ Dir, Parser, Engine, Assets string }
 
-var invalid = errors.New("没有可用的 VLESS 节点，请检查内容")
+var invalid = errors.New("没有可用的节点，请检查内容")
 
 func id() string {
 	var b [24]byte
@@ -179,7 +180,7 @@ func downloadWith(ctx context.Context, link string, transport http.RoundTripper)
 	if err != nil {
 		return nil, errors.New("订阅地址格式无效")
 	}
-	req.Header.Set("User-Agent", "Linkrocket/0.2 (VLESS)")
+	req.Header.Set("User-Agent", "Linkrocket/0.2 (Hiddify)")
 	res, err := client.Do(req)
 	if err != nil {
 		var dns *net.DNSError
@@ -270,33 +271,12 @@ func links(data []byte, remote bool) ([]byte, error) {
 			continue
 		}
 		if remote && !strings.Contains(l, "://") {
-			if raw, ok := decodeText(l); ok && strings.HasPrefix(strings.ToLower(raw), "vless://") {
+			if raw, ok := decodeText(l); ok && shareTypes[schemeOf(raw)] != "" {
 				l = raw
 			}
 		}
-		if len(l) > 65536 || !strings.HasPrefix(strings.ToLower(l), "vless://") || strings.ContainsAny(l, "\x00\r\n") {
-			if remote {
-				continue
-			}
-			return nil, invalid
-		}
-		head, fragment, hasTag := strings.Cut(l, "#")
-		l = "vless://" + strings.TrimSpace(head[len("vless://"):])
-		if hasTag {
-			if _, err := url.PathUnescape(fragment); err != nil {
-				fragment = url.PathEscape(fragment)
-			}
-			l += "#" + fragment
-		}
-		u, e := url.Parse(l)
-		if e != nil || u.Scheme != "vless" || u.User == nil || u.User.Username() == "" || u.Hostname() == "" || u.Port() == "" {
-			if remote {
-				continue
-			}
-			return nil, invalid
-		}
-		port, _ := strconv.Atoi(u.Port())
-		if port < 1 || port > 65535 {
+		l = shareLine(l)
+		if l == "" {
 			if remote {
 				continue
 			}
@@ -305,7 +285,7 @@ func links(data []byte, remote bool) ([]byte, error) {
 		if len(lines) >= maxNodes {
 			return nil, errors.New("单次最多支持 512 个节点")
 		}
-		lines = append(lines, normalizeTLSName(l, u))
+		lines = append(lines, l)
 	}
 	if scanner.Err() != nil || len(lines) == 0 {
 		return nil, invalid
@@ -333,7 +313,7 @@ func clean(s string) string {
 	return s
 }
 
-// Only pass VLESS lines to Hiddify. Do not import routing, DNS or inbound
+// Only pass recognized node links to Hiddify. Do not import routing, DNS or inbound
 // configuration from a subscription. Avoid putting links on a command line.
 func (t Tools) parse(ctx context.Context, data []byte, remote bool) ([]Node, error) {
 	raw, e := links(data, remote)
@@ -345,57 +325,9 @@ func (t Tools) parse(ctx context.Context, data []byte, remote bool) ([]Node, err
 		return nil, invalid
 	}
 	defer os.RemoveAll(dir)
-	if os.WriteFile(filepath.Join(dir, "nodes.txt"), raw, 0600) != nil {
-		return nil, invalid
-	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	// The core can write log messages (e.g. a WebSocket deprecation
-	// warning) to stdout alongside the JSON. Use its dedicated output
-	// channel and pre-create the file privately before the core opens it.
-	result := filepath.Join(dir, "outbounds.json")
-	if err := os.WriteFile(result, nil, 0600); err != nil {
-		return nil, errors.New("无法创建临时配置文件，请检查磁盘和账户权限")
-	}
-	cmd := exec.CommandContext(ctx, t.Parser, "parse", "--xray", "--output", "outbounds.json", "nodes.txt")
-	cmd.Dir = dir
-	prepare(cmd)
-	if err := cmd.Run(); err != nil {
-		return nil, errors.New("Hiddify 解析失败，请检查链接和组件")
-	}
-	out, err := os.ReadFile(result)
-	var doc struct{ Outbounds []json.RawMessage }
-	if err != nil || json.Unmarshal(out, &doc) != nil {
-		return nil, errors.New("无法读取 Hiddify 返回的节点配置")
-	}
-	var nodes []Node
-	used := map[string]bool{}
-	for _, b := range doc.Outbounds {
-		var ob struct {
-			Protocol, Tag string
-			Settings      struct {
-				Address, ID string
-				Port        int
-			}
-		}
-		if json.Unmarshal(b, &ob) != nil || ob.Protocol != "vless" || ob.Settings.Address == "" || ob.Settings.ID == "" || ob.Settings.Port < 1 || ob.Settings.Port > 65535 {
-			continue
-		}
-		label := displayName(ob.Tag, ob.Settings.Address)
-		if label == "" || strings.Contains(label, ob.Settings.ID) {
-			label = "VLESS"
-		}
-		name := label
-		for n := 2; used[name]; n++ {
-			name = fmt.Sprintf("%s · %d", label, n)
-		}
-		used[name] = true
-		nodes = append(nodes, Node{Name: name, Host: ob.Settings.Address, Port: strconv.Itoa(ob.Settings.Port), Raw: b})
-	}
-	if len(nodes) == 0 {
-		return nil, invalid
-	}
-	return nodes, nil
+	return t.parseNodes(ctx, dir, raw, remote)
 }
 func (t Tools) importProfile(ctx context.Context, p Profile, text string) (Profile, error) {
 	data := []byte(text)

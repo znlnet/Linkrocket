@@ -1,5 +1,32 @@
 import 'dart:convert';
 
+String protocolLabel(String protocol) {
+  final key = protocol.toLowerCase();
+  const labels = {
+    'vmess': 'VMess',
+    'xvmess': 'VMess',
+    'xvless': 'VLESS',
+    'ss': 'Shadowsocks',
+    'shadowsocks': 'Shadowsocks',
+    'xshadowsocks': 'Shadowsocks',
+    'shadowsocksr': 'ShadowsocksR',
+    'wireguard': 'WireGuard',
+    'wg': 'WireGuard',
+    'trojan': 'Trojan',
+    'xtrojan': 'Trojan',
+    'shadowtls': 'ShadowTLS',
+    'hysteria': 'Hysteria',
+    'hysteria2': 'Hysteria2',
+    'hy2': 'Hysteria2',
+    'anytls': 'AnyTLS',
+    'naive': 'Naive',
+    'mieru': 'Mieru',
+    'xsocks': 'SOCKS',
+    'tor': 'Tor',
+  };
+  return labels[key] ?? key.toUpperCase();
+}
+
 /// An index entry never contains a URI, credential or machine address.
 class RocketNode {
   const RocketNode(
@@ -20,7 +47,8 @@ class RocketNode {
   final bool isFallback;
   String get id => jsonEncode([profile, tag]);
   bool get remote => source.isNotEmpty;
-  String get caption => [if (protocol.isNotEmpty) protocol.toUpperCase(), if (remote) source else '手动添加'].join(' · ');
+  String get kind => protocolLabel(protocol);
+  String get caption => [if (kind.isNotEmpty) kind, if (remote) source else '手动添加'].join(' · ');
   String get country {
     if (RegExp(r'^[A-Za-z]{2}$').hasMatch(flag)) return flag.toLowerCase();
     final emoji = tag.runes.where((c) => c >= 0x1f1e6 && c <= 0x1f1ff).take(2).toList();
@@ -145,30 +173,57 @@ class RocketImport {
   final String text;
   final String name;
   final int interval;
-  bool get remote => text.toLowerCase().startsWith('https://');
+  bool get remote =>
+      !text.contains('\n') && text.toLowerCase().startsWith('https://') && Uri.tryParse(text)?.userInfo == '';
 }
 
 /// The full parser and validation still run in Hiddify Core.
 RocketImport parseImport(String raw, {String name = '', int hours = 12, bool subscription = false}) {
   final text = raw.trim();
   final uri = Uri.tryParse(text);
-  if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty) {
+  if (!text.contains('\n') && uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty) {
     return RocketImport(text, name: name.trim(), interval: hours);
   }
   if (subscription) throw const FormatException('请填写有效的 HTTPS 订阅地址');
   final lines = const LineSplitter().convert(text).map((e) => e.trim()).where((e) => e.isNotEmpty);
   if (text.isEmpty ||
       !lines.every((l) {
+        final scheme = l.split('://').first.toLowerCase();
+        if (!l.contains('://') || l.length > 65536 || l.contains('\x00')) return false;
+        if (const {
+          'vmess',
+          'ss',
+          'ssr',
+          'trojan',
+          'socks',
+          'socks5',
+          'hy',
+          'hysteria',
+          'hy2',
+          'hysteria2',
+          'tuic',
+          'wireguard',
+          'wg',
+          'awg',
+          'anytls',
+          'ssh',
+          'naive+https',
+          'naive+quic',
+          'mieru',
+          'shadowtls',
+        }.contains(scheme)) {
+          return l.length > scheme.length + 3;
+        }
         final u = Uri.tryParse(l);
         return u != null &&
-            u.scheme == 'vless' &&
+            const {'vless', 'http', 'https'}.contains(u.scheme) &&
             u.host.isNotEmpty &&
             u.hasPort &&
             u.port > 0 &&
             u.port <= 65535 &&
             u.userInfo.isNotEmpty;
       })) {
-    throw const FormatException('请输入 VLESS 链接或 HTTPS 订阅地址');
+    throw const FormatException('请输入支持的节点链接或 HTTPS 订阅地址');
   }
   return RocketImport(lines.join('\n'));
 }

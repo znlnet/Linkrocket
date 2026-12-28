@@ -65,6 +65,9 @@ func (p *problemClass) Write(data []byte) (int, error) {
 }
 
 func transportName(n Node) string {
+	if n.kind() != "vless" {
+		return strings.ToUpper(n.kind())
+	}
 	var ob struct {
 		StreamSettings struct{ Network, Security string }
 	}
@@ -85,18 +88,20 @@ func transportName(n Node) string {
 func checkNode(parent context.Context, t Tools, n Node, endpoint string, trust *tls.Config) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
-	dialer := net.Dialer{Timeout: 4 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(n.Host, n.Port))
-	if err != nil {
-		var dns *net.DNSError
-		if errors.As(err, &dns) {
-			return "", errors.New("D2  节点域名解析失败，请检查 DNS 或更新订阅。")
+	if n.tcp() {
+		dialer := net.Dialer{Timeout: 4 * time.Second}
+		conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(n.Host, n.Port))
+		if err != nil {
+			var dns *net.DNSError
+			if errors.As(err, &dns) {
+				return "", errors.New("D2  节点域名解析失败，请检查 DNS 或更新订阅。")
+			}
+			return "", errors.New("D3  无法连到节点端口，请检查当前网络、端口或更换节点。")
 		}
-		return "", errors.New("D3  无法连到节点端口，请检查当前网络、端口或更换节点。")
+		conn.Close()
 	}
-	conn.Close()
 	// This server deliberately never uses the normal port, user rules, logs
-	// or system settings. Its only outbound is the selected VLESS node.
+	// or system settings. Its only outbound is the selected node.
 	var log problemClass
 	c := Config{Profiles: []Profile{{ID: "probe", Nodes: []Node{n}}}, Source: "probe", Tag: n.Name}
 	a := App{t: t}
@@ -138,7 +143,7 @@ func checkNode(parent context.Context, t Tools, n Node, endpoint string, trust *
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "", errors.New("D8  节点端口可达，代理 HTTPS 请求超时。请更换节点对比，测试站本身也可能不可达。")
 	}
-	return "", errors.New("D9  节点端口可达，但未收到有效 HTTPS 响应。请核对协议与认证参数、订阅有效期，或更换节点对比。")
+	return "", errors.New("D9  未收到有效 HTTPS 响应。请核对协议与认证参数、订阅有效期，或更换节点对比。")
 }
 
 // This is only called from the user-confirmed menu diagnostic. An incompatible

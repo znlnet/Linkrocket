@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
 type Action struct {
+	Applications            []string
 	Op, ID, Tag, Text, Name string
 	Hours                   int
 	Policy                  *Policy
@@ -33,6 +33,7 @@ type App struct {
 	run          *Engine
 	warning      string
 	menuRevision uint64
+	probing      atomic.Bool
 	lastPing     atomic.Int64
 	idleSince    atomic.Int64
 }
@@ -48,7 +49,7 @@ func (a *App) status() object {
 	for _, p := range a.c.Profiles {
 		ns := []object{}
 		for _, n := range p.Nodes {
-			ns = append(ns, object{"tag": n.Name, "star": n.Star, "ms": n.MS})
+			ns = append(ns, object{"protocol": n.kind(), "tag": n.Name, "star": n.Star, "ms": n.MS})
 		}
 		items = append(items, object{"id": p.ID, "title": p.Name, "remote": p.URL != "", "nodes": ns})
 	}
@@ -188,7 +189,7 @@ func (a *App) handle(ctx context.Context, r Action) error {
 			return errors.New("节点来源已达上限")
 		}
 		p := Profile{ID: id(), Name: displayName(r.Name, ""), Hours: r.Hours}
-		if strings.HasPrefix(strings.ToLower(r.Text), "https://") {
+		if subscriptionURL(r.Text) {
 			p.URL = r.Text
 			if p.Hours < 0 || p.Hours > 720 {
 				return invalid
@@ -213,6 +214,16 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		}
 		restart = r.ID != next.Source || r.Tag != next.Tag
 		next.Source, next.Tag = r.ID, r.Tag
+	case "setApplications":
+		if a.macVersion == "" {
+			return invalid
+		}
+		ids, err := selectApplications(r.Applications, applicationList())
+		if err != nil {
+			return err
+		}
+		next.Applications = ids
+		restart = next.Smart
 	case "policy":
 		if r.Policy == nil {
 			return invalid
@@ -240,9 +251,6 @@ func (a *App) handle(ctx context.Context, r Action) error {
 			return invalid
 		}
 		next.Theme = r.Text
-	case "ping":
-		pingProfile(&a.c)
-		return nil
 	case "remove", "refresh":
 		i := -1
 		for j, p := range next.Profiles {
@@ -355,6 +363,24 @@ func (a *App) handler(address, key string, html []byte) http.Handler {
 		}
 		a.idleSince.Store(0)
 		a.lastPing.Store(time.Now().Unix())
+		if req.Op == "applications" && a.macVersion != "" {
+			apps := applicationList()
+			a.mu.Lock()
+			reply := object{"items": apps, "selected": a.c.Applications}
+			a.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			json.NewEncoder(w).Encode(reply)
+			return
+		}
+		if req.Op == "ping" {
+			reply := object{}
+			if err := a.pingCurrent(r.Context()); err != nil {
+				reply["error"] = err.Error()
+			}
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			json.NewEncoder(w).Encode(reply)
+			return
+		}
 		a.mu.Lock()
 		if req.Op == "address" {
 			response := object{"error": "找不到订阅，请刷新列表"}

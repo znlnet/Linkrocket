@@ -90,7 +90,7 @@ class _PortableState extends State<Portable> {
           p['id'] as String,
           r['tag'] as String,
           p['remote'] == true ? p['title'] as String : '',
-          'VLESS',
+          r['protocol'] as String? ?? 'VLESS',
           ms: r['ms'] as int,
         );
         if (r['star'] == true) pins.add(n.id);
@@ -141,7 +141,7 @@ class _PortableState extends State<Portable> {
     if (response.statusCode != 200) throw const FormatException();
     final state = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     if (state['error'] != null) throw FormatException(state['error'] as String);
-    if (request['op'] == 'policy' && mounted) unawaited(call('state'));
+    if ((request['op'] == 'policy' || request['op'] == 'setApplications') && mounted) unawaited(call('state'));
     return state;
   }
 
@@ -187,7 +187,6 @@ class _PortableState extends State<Portable> {
       if (state['notice'] != null) say(state['notice'] as String);
       if (op == 'refresh') say('订阅已更新');
       if (op == 'add' && sources.isNotEmpty) say('已导入 ${sources.first.count} 个节点');
-      if (op == 'ping') say('已测量当前来源的 TCP 延迟');
       return true;
     } catch (_) {
       if (!mounted || serial != token) return false;
@@ -248,7 +247,10 @@ class _PortableState extends State<Portable> {
         favorite: (n) => call('favorite', {'id': n.profile, 'tag': n.tag}),
         choose: (n) => call('select', {'id': n.profile, 'tag': n.tag}),
         toggle: () => call(phase == Phase.connected ? 'stop' : 'start'),
-        ping: () => call('ping'),
+        ping: () async {
+          await network({'op': 'ping'});
+          if (mounted) await call('state');
+        },
         refresh: (id) => call('refresh', {'id': id}),
         remove: (id) => call('remove', {'id': id}),
         network: network,

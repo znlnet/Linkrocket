@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,13 +77,15 @@ func stripEarlyData(stream object) bool {
 func engineConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string) ([]byte, error) {
 	return buildConfig(n, c, port, capture, book, labels, false)
 }
-func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string, diagnostic bool) ([]byte, error) {
-	var ob object
-	if json.Unmarshal(n.Raw, &ob) != nil || ob["protocol"] != "vless" {
-		return nil, invalid
+func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels map[string]string, diagnostic bool, plans ...*launchPlan) ([]byte, error) {
+	var plan *launchPlan
+	if len(plans) > 0 {
+		plan = plans[0]
 	}
-	webSocketTLS(ob, n.StandardWS)
-	ob["tag"] = "selected"
+	ob, err := plan.outbound(n, "selected")
+	if err != nil {
+		return nil, err
+	}
 	choices := map[string]string{}
 	outbounds := []object{ob, {"tag": "direct", "protocol": "freedom"}}
 	if c.Smart && book != nil {
@@ -116,13 +118,11 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 				if node == nil {
 					continue
 				}
-				var extra object
-				if json.Unmarshal(node.Raw, &extra) != nil || extra["protocol"] != "vless" {
-					return nil, invalid
-				}
 				tag := fmt.Sprintf("group%d", len(outbounds))
-				webSocketTLS(extra, node.StandardWS)
-				extra["tag"] = tag
+				extra, err := plan.outbound(*node, tag)
+				if err != nil {
+					return nil, err
+				}
 				choices[group] = tag
 				labels[tag] = displayName(node.Name, node.Host)
 				outbounds = append(outbounds, extra)
@@ -144,9 +144,17 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 		route = object{"domainStrategy": "AsIs", "rules": []object{}}
 		log = object{"loglevel": "info", "access": "none", "error": "", "dnsLog": false}
 	}
+	inbound := func(tag string, p int) object {
+		return object{"tag": tag, "protocol": "mixed", "listen": "127.0.0.1", "port": p, "settings": object{"udp": false}}
+	}
+	inbounds := []object{inbound("client", port)}
+	if !diagnostic && c.Smart && plan != nil && plan.appPort > 0 {
+		inbounds = append(inbounds, inbound("application", plan.appPort))
+		prioritizeApplications(route)
+	}
 	return json.Marshal(object{
 		"log":       log,
-		"inbounds":  []object{{"tag": "client", "protocol": "mixed", "listen": "127.0.0.1", "port": port, "settings": object{"udp": false}}},
+		"inbounds":  inbounds,
 		"outbounds": outbounds,
 		"routing":   route,
 	})
@@ -164,13 +172,15 @@ func (f flow) Write(b []byte) (int, error) {
 }
 
 type Engine struct {
-	process  *exec.Cmd
-	done     chan struct{}
-	front    net.Listener
-	backend  string
-	active   sync.Map
-	up, down atomic.Int64
-	start    time.Time
+	process    *exec.Cmd
+	done       chan struct{}
+	front      net.Listener
+	backend    string
+	appBackend string
+	apps       *appMatcher
+	active     sync.Map
+	up, down   atomic.Int64
+	start      time.Time
 }
 
 func (a *App) startEngine(c Config) (*Engine, error) {
@@ -199,7 +209,31 @@ func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly b
 		return nil, errors.New("无法分配本机端口")
 	}
 	addr := inner.Addr().(*net.TCPAddr)
-	inner.Close()
+	var apps *appMatcher
+	plan := new(launchPlan)
+	defer plan.close()
+	var appBackend string
+	if !directOnly && diagnostics == nil && c.Smart && len(c.Applications) > 0 && bind == proxyAddr {
+		var roots []string
+		for _, app := range applicationList() {
+			if slices.Contains(c.Applications, app.ID) {
+				roots = append(roots, app.root)
+			}
+		}
+		if len(roots) > 0 {
+			second, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				inner.Close()
+				return nil, errors.New("无法分配应用分流端口")
+			}
+			appBackend = second.Addr().String()
+			plan.appPort = second.Addr().(*net.TCPAddr).Port
+			apps = &appMatcher{roots: roots}
+			defer second.Close()
+			plan.sockets = append(plan.sockets, second)
+		}
+	}
+	defer inner.Close()
 	labels := map[string]string{"selected": displayName(n.Name, n.Host)}
 	var b []byte
 	if directOnly {
@@ -210,11 +244,22 @@ func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly b
 			"outbounds": []object{{"protocol": "freedom", "tag": "direct"}},
 		})
 	} else {
-		b, e = buildConfig(n, c, addr.Port, a.recording, a.book, labels, diagnostics != nil)
+		b, e = buildConfig(n, c, addr.Port, a.recording, a.book, labels, diagnostics != nil, plan)
 	}
 	if e != nil {
 		return nil, e
 	}
+	sidecar, e := plan.start(t)
+	if e != nil {
+		return nil, e
+	}
+	defer func() {
+		if failed {
+			sidecar.stop()
+		}
+	}()
+	inner.Close()
+	plan.close()
 	cmd := exec.Command(t.Engine, "run", "-format", "json", "-c", "stdin:")
 	cmd.Stdin = bytes.NewReader(b)
 	if diagnostics != nil {
@@ -235,8 +280,18 @@ func (a *App) startOn(c Config, bind string, diagnostics io.Writer, directOnly b
 		cmd.Wait()
 		return nil, errors.New("无法托管代理进程，已关闭本机代理")
 	}
-	eng := &Engine{process: cmd, front: front, backend: addr.String(), done: make(chan struct{}), start: time.Now()}
-	go func() { cmd.Wait(); release(); front.Close(); eng.closeClients(); close(eng.done) }()
+	eng := &Engine{apps: apps, appBackend: appBackend, process: cmd, front: front, backend: addr.String(), done: make(chan struct{}), start: time.Now()}
+	go func() {
+		cmd.Wait()
+		release()
+		front.Close()
+		eng.closeClients()
+		sidecar.stop()
+		close(eng.done)
+	}()
+	if sidecar != nil {
+		go func() { <-sidecar.done; cmd.Process.Kill() }()
+	}
 	for i := 0; i < 120; i++ {
 		select {
 		case <-eng.done:
@@ -280,7 +335,7 @@ func (e *Engine) serve() {
 				return
 			default:
 			}
-			target, err := net.DialTimeout("tcp4", e.backend, 2*time.Second)
+			target, err := net.DialTimeout("tcp4", e.applicationBackend(c), 2*time.Second)
 			if err != nil {
 				return
 			}
@@ -303,31 +358,4 @@ func (e *Engine) stop() {
 	}
 	e.process.Process.Kill()
 	<-e.done
-}
-func latency(ctx context.Context, n Node) int {
-	at := time.Now()
-	d := net.Dialer{Timeout: 2500 * time.Millisecond}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(n.Host, n.Port))
-	if err != nil {
-		return 65000
-	}
-	conn.Close()
-	return max(1, int(time.Since(at).Milliseconds()))
-}
-func pingProfile(c *Config) {
-	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
-	defer cancel()
-	for i, p := range c.Profiles {
-		if p.ID != c.Source {
-			continue
-		}
-		tokens := make(chan struct{}, 8)
-		var wg sync.WaitGroup
-		for j := range p.Nodes {
-			tokens <- struct{}{}
-			wg.Add(1)
-			go func(n *Node) { defer wg.Done(); defer func() { <-tokens }(); n.MS = latency(ctx, *n) }(&c.Profiles[i].Nodes[j])
-		}
-		wg.Wait()
-	}
 }
