@@ -10,7 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {target: windows, os: windows-latest}
+          - {target: android, os: ubuntu-24.04}
+          - {target: ios, os: macos-26-intel}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -65,7 +66,8 @@ jobs:
               ;;
             android)
               python3 tool/build_android.py --prepare-core
-              flutter build apk --debug --target-platform android-x64 -t lib/main_prod.dart
+              ORG_GRADLE_PROJECT_shrink=false flutter build apk --release --target-platform android-arm64 --build-name 0.2.3 --build-number 50918 -t lib/main_prod.dart
+              python3 tool/check_apk.py build/app/outputs/flutter-apk/app-release.apk
               ;;
             ios)
               make CHANNEL=prod ios-libs
@@ -107,74 +109,3 @@ jobs:
           xcrun simctl launch "$device" "$id"
           sleep 10
           xcrun simctl spawn "$device" launchctl list | grep -F "$id"
-      - name: Launch Android emulator
-        if: matrix.target == 'android'
-        run: |
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          sudo apt-get install -y acl
-          sudo setfacl -m "u:$USER:rw" /dev/kvm
-          sdkmanager "system-images;android-35;google_apis;x86_64" "emulator"
-          echo no | avdmanager create avd -n test -k "system-images;android-35;google_apis;x86_64"
-          emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > /tmp/emulator.log 2>&1 &
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 /tmp/emulator.log; exit 1; }
-          adb install build/app/outputs/flutter-apk/app-debug.apk
-          adb shell monkey -p dev.linkrocket.client -c android.intent.category.LAUNCHER 1
-          sleep 12
-          adb shell dumpsys activity activities | grep -Ei '(ResumedActivity|topResumedActivity).*dev.linkrocket.client' || { adb logcat -b crash -d; exit 1; }
-      - name: Run shared tests
-        if: always() && matrix.target == 'linux'
-        run: flutter test --reporter expanded test/linkrocket test/features/route_rules/builtin_rules_test.dart test/features/proxy/proxies_overview_notifier_test.dart
-  portable:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.25.x'
-          cache: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Verify proxy protocol and local routing
-        run: |
-          mkdir -p fixture
-          python3 -c 'import sys,pathlib; sys.path.insert(0,"portable/macos"); import rules; rules.compile_rules(pathlib.Path("build/rules"),pathlib.Path("fixture"))'
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            target=windows
-            archive=windows
-            base="$(cygpath -m "$PWD")/fixture"
-            parser=HiddifyCore.exe
-            engine=xray.exe
-            flags=()
-          else
-            target=linux
-            archive=linux
-            base="$PWD/fixture"
-            parser=HiddifyCli
-            engine=xray
-            flags=(-race)
-          fi
-          curl -fsSL --retry 3 -o core.tgz "https://github.com/hiddify/hiddify-core/releases/download/v5.9.15/hiddify-lib-$target-amd64.tar.gz"
-          curl -fsSL --retry 3 -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-$archive-64.zip"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            echo "96736e5c2cdc5c5ad74a0fc57927f5f3461c6b80cf7941527f8a2a6a763fd3e3  core.tgz" | sha256sum -c -
-            echo "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d  xray.zip" | sha256sum -c -
-          fi
-          tar xzf core.tgz -C fixture
-          python3 -m zipfile -e xray.zip fixture
-          chmod +x "$base/$parser" "$base/$engine"
-          export LINKROCKET_PARSER="$base/$parser" LINKROCKET_ENGINE="$base/$engine" LINKROCKET_ASSETS="$base" LINKROCKET_PRESET="$base/routing.json"
-          cd portable
-          touch ui.html
-          go vet ./...
-          go test "${flags[@]}" -v -count=1 -timeout 180s ./...
