@@ -1,5 +1,62 @@
 part of 'dashboard.dart';
 
+class _RocketTabs extends StatelessWidget {
+  const _RocketTabs({required this.items, required this.selected, required this.onSelected, required this.wide});
+
+  final List<({int value, String title, IconData icon})> items;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext c) => DecoratedBox(
+    decoration: BoxDecoration(color: tint(c), borderRadius: BorderRadius.circular(14)),
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // The desktop sidebar can be much narrower than the window, especially while resizing.
+          final showIcons = wide && box.maxWidth / items.length >= 36 + MediaQuery.textScalerOf(c).scale(15) * 4;
+          return Row(
+            children: [
+              for (final item in items)
+                Expanded(
+                  child: Semantics(
+                    selected: selected == item.value,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: shape(11),
+                        foregroundColor: selected == item.value ? accent(c) : hint(c),
+                        backgroundColor: selected == item.value ? paper(c) : Colors.transparent,
+                      ),
+                      onPressed: () => onSelected(item.value),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (showIcons) ...[Icon(item.icon, size: 18), const SizedBox(width: 7)],
+                          Flexible(
+                            child: Text(
+                              item.title,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: showIcons ? 15 : 13, fontWeight: semi),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
 class _Flag extends StatelessWidget {
   const _Flag(this.n, this.size);
   final RocketNode n;

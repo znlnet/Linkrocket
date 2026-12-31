@@ -513,57 +513,25 @@ class _NetworkPanelState extends State<NetworkPanel> {
   }
 
   Widget tabs(BuildContext c, bool wide) {
-    const titles = ['连接日志', '分流策略', '自定义'];
-    const icons = [Icons.receipt_long_rounded, Icons.alt_route_rounded, Icons.tune_rounded];
     return Row(
       children: [
         Expanded(
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: tint(c), borderRadius: BorderRadius.circular(14)),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Row(
-                children: [
-                  for (var i = 0; i < titles.length; i++)
-                    if (i != 1 || loading || choices.isNotEmpty)
-                      Expanded(
-                        child: Semantics(
-                          selected: tab == i,
-                          child: TextButton(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              minimumSize: const Size(0, 40),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              shape: shape(11),
-                              foregroundColor: tab == i ? accent(c) : hint(c),
-                              backgroundColor: tab == i ? paper(c) : Colors.transparent,
-                            ),
-                            onPressed: () {
-                              if (tab == i || busy) return;
-                              FocusScope.of(c).unfocus();
-                              setState(() {
-                                tab = i;
-                                if (tab == 0) query = '';
-                              });
-                            },
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (wide) ...[Icon(icons[i], size: 18), const SizedBox(width: 7)],
-                                Flexible(
-                                  child: Text(
-                                    titles[i],
-                                    style: TextStyle(fontSize: wide ? 15 : 13, fontWeight: semi),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                ],
-              ),
-            ),
+          child: _RocketTabs(
+            wide: wide,
+            selected: tab,
+            items: [
+              (value: 0, title: '连接日志', icon: Icons.receipt_long_rounded),
+              if (loading || choices.isNotEmpty) (value: 1, title: '分流策略', icon: Icons.alt_route_rounded),
+              (value: 2, title: '自定义', icon: Icons.tune_rounded),
+            ],
+            onSelected: (i) {
+              if (tab == i || busy) return;
+              FocusScope.of(c).unfocus();
+              setState(() {
+                tab = i;
+                if (tab == 0) query = '';
+              });
+            },
           ),
         ),
         const SizedBox(width: 4),

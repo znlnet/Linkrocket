@@ -293,6 +293,24 @@ void main() {
         expect(find.text('测速中…'), findsNothing);
       }
 
+      Future<void> checkNodeTabs() async {
+        Finder tab(String label) => find.widgetWithText(TextButton, label);
+        final size = t.getSize(tab('全部'));
+        for (final label in ['收藏', '手动添加', '订阅']) {
+          expect(t.getSize(tab(label)), size);
+        }
+        expect(find.byIcon(Icons.rss_feed_rounded), mobile ? findsNothing : findsOneWidget);
+        for (final label in ['收藏', '手动添加', '订阅', '全部']) {
+          await t.tap(tab(label));
+          await t.pumpAndSettle();
+          final visible = label == '全部' || label == '订阅';
+          expect(find.byKey(ValueKey(node.id)), visible ? findsOneWidget : findsNothing);
+          final style = t.widget<TextButton>(tab(label)).style!;
+          expect(style.backgroundColor!.resolve({}), paper(t.element(tab(label))));
+          expect(style.foregroundColor!.resolve({}), accent(t.element(tab(label))));
+        }
+      }
+
       await show(mode: 'held', phase: Phase.connected);
       await t.pump();
       final flight = find.byKey(const ValueKey('rocket-flight'));
@@ -359,11 +377,13 @@ void main() {
         await t.tap(find.text('节点'));
         await t.pumpAndSettle();
         expect(find.text('HK01'), findsOneWidget);
+        await checkNodeTabs();
         await probe();
         await t.tap(find.text('设置'));
         await t.pumpAndSettle();
       } else {
         expect(find.text('HK01'), findsNWidgets(2));
+        await checkNodeTabs();
         await probe();
         await tap('收起节点列表');
         expect(t.view.physicalSize.width, 420);

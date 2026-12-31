@@ -904,36 +904,21 @@ class _RocketViewState extends State<RocketView> {
               ),
             ),
           ),
-          SizedBox(
-            height: wide ? 60 : 53,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (int i = 0; i < 4; i++)
-                  InkWell(
-                    onTap: () {
-                      setState(() => filter = i);
-                      resetList();
-                    },
-                    child: Container(
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(width: 3, color: i == filter ? accent(c) : Colors.transparent),
-                        ),
-                      ),
-                      child: Text(
-                        ['全部', '收藏', '手动添加', '订阅'][i],
-                        style: face(wide ? 17 : 15, semi, i == filter ? accent(c) : hint(c)),
-                      ),
-                    ),
-                  ),
-                if (wide) const SizedBox(width: 46),
-              ],
-            ),
+          SizedBox(height: wide ? 12 : 8),
+          _RocketTabs(
+            wide: wide,
+            selected: filter,
+            items: const [
+              (value: 0, title: '全部', icon: Icons.format_list_bulleted_rounded),
+              (value: 1, title: '收藏', icon: Icons.star_outline_rounded),
+              (value: 2, title: '手动添加', icon: Icons.add_circle_outline_rounded),
+              (value: 3, title: '订阅', icon: Icons.rss_feed_rounded),
+            ],
+            onSelected: (i) {
+              setState(() => filter = i);
+              resetList();
+            },
           ),
-          Divider(height: 1, color: line(c)),
           if (widget.loading) const LinearProgressIndicator(minHeight: 2, color: violet),
           Expanded(
             child: list.isEmpty
