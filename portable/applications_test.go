@@ -43,7 +43,9 @@ func TestApplications(t *testing.T) {
 	if len(owners) != 1 || owners["127.0.0.1:5188"] != "22" {
 		t.Fatal("socket owner")
 	}
-	matched := selectedPIDs(" 22 "+path+"/Frameworks/Helper.app/Contents/MacOS/Helper\n23 "+a.root+".copy/Contents/MacOS/fake", []string{a.root})
+	// ps reports macOS bundle paths even when the fixture is built on Windows.
+	root := filepath.ToSlash(a.root)
+	matched := selectedPIDs(" 22 "+filepath.ToSlash(path)+"/Frameworks/Helper.app/Contents/MacOS/Helper\n23 "+root+".copy/Contents/MacOS/fake", []string{root})
 	if !matched["22"] || matched["23"] {
 		t.Fatal("bundle boundary")
 	}

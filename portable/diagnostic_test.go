@@ -246,10 +246,14 @@ func TestWebSocketSettingsScope(t *testing.T) {
 
 func TestUDPOnlyMenu(t *testing.T) {
 	a := testApp(t)
-	a.macProxyFeedback('h')
+	send(t, a, Action{Op: "add", Text: testLink("127.0.0.1:55555", "test")})
 	send(t, a, Action{Op: "setUDP", Value: true})
+	send(t, a, Action{Op: "start"})
+	if !a.macProxyFeedback('h') || !a.hold {
+		t.Fatal("system proxy was not held before switching")
+	}
 	send(t, a, Action{Op: "setTCP", Value: false})
-	if a.hold || a.menuFlags(false)&menuNoTCP == 0 {
+	if a.hold || a.menuFlags(false)&menuNoTCP == 0 || a.systemProxy != "local" {
 		t.Fatal("web proxy still requested")
 	}
 }
