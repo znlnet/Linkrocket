@@ -119,6 +119,7 @@ class RocketView extends StatefulWidget {
     required this.refresh,
     this.advanced,
     this.proxyWindow,
+    this.proxyProtocols,
     this.network,
     this.routing,
     this.systemProxy = '',
@@ -148,6 +149,7 @@ class RocketView extends StatefulWidget {
   final Future<void> Function() ping;
   final VoidCallback? advanced;
   final VoidCallback? proxyWindow;
+  final ({bool tcp, bool udp})? proxyProtocols;
   final NetworkCall? network;
   final RoutingSummary? routing;
   final String systemProxy;
@@ -392,7 +394,11 @@ class _RocketViewState extends State<RocketView> {
                                         child: FittedBox(
                                           fit: BoxFit.scaleDown,
                                           child: Text(
-                                            wide ? 'HTTP / SOCKS5    127.0.0.1:17890' : '127.0.0.1:17890',
+                                            !wide
+                                                ? '127.0.0.1:17890'
+                                                : widget.proxyProtocols?.tcp == false
+                                                ? 'SOCKS5    127.0.0.1:17890'
+                                                : 'HTTP / SOCKS5    127.0.0.1:17890',
                                             style: face(14, semi, ink(c)),
                                           ),
                                         ),
@@ -402,7 +408,12 @@ class _RocketViewState extends State<RocketView> {
                                 ),
                               ),
                             ),
-                            if (wide)
+                            if (widget.proxyProtocols?.tcp == false)
+                              Text(
+                                widget.proxyProtocols!.udp ? '仅 UDP · SOCKS5' : 'TCP 和 UDP 均已关闭',
+                                style: face(13, FontWeight.w500, hint(c)),
+                              )
+                            else if (wide)
                               Text(switch (widget.systemProxy) {
                                 'active' => '系统网页代理已开启',
                                 'paused' => '已暂停节点，流量直连',
@@ -412,11 +423,12 @@ class _RocketViewState extends State<RocketView> {
                                 _ => '仅代理已配置的应用',
                               }, style: face(13, FontWeight.w500, hint(c))),
                             const SizedBox(width: 8),
-                            TextButton.icon(
-                              onPressed: widget.phase == Phase.connected ? widget.proxyWindow : null,
-                              icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                              label: const Text('打开代理浏览器'),
-                            ),
+                            if (widget.proxyProtocols?.tcp != false)
+                              TextButton.icon(
+                                onPressed: widget.phase == Phase.connected ? widget.proxyWindow : null,
+                                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                                label: const Text('打开代理浏览器'),
+                              ),
                           ],
                         ),
                       ),

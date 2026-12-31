@@ -37,6 +37,7 @@ class _PortableState extends State<Portable> {
   RocketNode? selected;
   ThemeMode theme = ThemeMode.system;
   String systemProxy = '';
+  ({bool tcp, bool udp})? proxyProtocols;
   String? clientVersion;
   RoutingSummary? routing;
   bool smart = true;
@@ -104,6 +105,7 @@ class _PortableState extends State<Portable> {
     stars = pins;
     clientVersion = s['macVersion'] as String?;
     systemProxy = s['systemProxy'] as String? ?? '';
+    proxyProtocols = (tcp: s['tcpProxy'] != false, udp: s['udpProxy'] == true);
     smart = s['smart'] as bool;
     routing = (
       preset: s['routingPreset'] as String,
@@ -141,6 +143,9 @@ class _PortableState extends State<Portable> {
         .timeout(const Duration(seconds: 45));
     if (response.statusCode != 200) throw const FormatException();
     final state = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    if (mounted && (request['op'] == 'setTCP' || request['op'] == 'setUDP')) {
+      setState(() => apply(state));
+    }
     if (state['error'] != null) throw FormatException(state['error'] as String);
     if ((request['op'] == 'policy' || request['op'] == 'setApplications') && mounted) unawaited(call('state'));
     return state;
@@ -261,6 +266,7 @@ class _PortableState extends State<Portable> {
         network: network,
         routing: routing,
         systemProxy: systemProxy,
+        proxyProtocols: proxyProtocols,
         clientVersion: clientVersion,
         resizeWindow: clientVersion == null ? null : _resizeMac,
         checkUpdate: clientVersion == null ? null : () => call('checkUpdate'),

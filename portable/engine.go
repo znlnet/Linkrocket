@@ -141,7 +141,10 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 		log = object{"loglevel": "info", "access": "none", "error": "", "dnsLog": false}
 	}
 	inbound := func(tag string, p int) object {
-		return object{"tag": tag, "protocol": "mixed", "listen": "127.0.0.1", "port": p, "settings": object{"udp": false}}
+		// SOCKS5 UDP ASSOCIATE returns this inlet's relay address. Keep both
+		// the control connection and the advertised UDP relay on loopback.
+		return object{"tag": tag, "protocol": "mixed", "listen": "127.0.0.1", "port": p,
+			"settings": object{"udp": c.UDP && !diagnostic, "ip": "127.0.0.1"}}
 	}
 	inbounds := []object{inbound("client", port)}
 	if !diagnostic && c.Smart && appPort > 0 {
@@ -152,6 +155,14 @@ func buildConfig(n Node, c Config, port int, capture bool, book *preset, labels 
 		if err := enhanceRouting(route, book); err != nil {
 			return nil, err
 		}
+	}
+	if !diagnostic && c.DisableTCP {
+		// UDP still needs a TCP control socket. Deny TCP payloads before
+		// application, LAN, custom and default routes can select an outbound.
+		outbounds = append(outbounds, object{"tag": "tcp-off", "protocol": "blackhole"})
+		route["rules"] = slices.Insert(route["rules"].([]object), 0, object{
+			"type": "field", "network": "tcp", "outboundTag": "tcp-off",
+		})
 	}
 	return json.Marshal(object{
 		"log":       log,
@@ -185,6 +196,9 @@ type Engine struct {
 }
 
 func (a *App) startEngine(c Config) (*Engine, error) {
+	if c.DisableTCP && !c.UDP {
+		return nil, errors.New("请先在设置中开启 TCP 或 UDP 代理")
+	}
 	return a.startOn(c, proxyAddr, nil, false)
 }
 

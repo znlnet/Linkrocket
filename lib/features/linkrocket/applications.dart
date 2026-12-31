@@ -63,7 +63,10 @@ class _ApplicationsState extends State<_Applications> {
       child: _panel(c, '代理软件列表', [
         Text('智能分流时，选中的应用优先走当前节点，保留局域网直连和方案中的广告拦截。其余应用按原规则分流。', style: face(14, semi, ink(c))),
         const SizedBox(height: 8),
-        Text('仅适用于进入本机代理且能识别来源的新连接。共享网络进程或来源不明时沿用原规则。保存会重启正在运行的智能分流。', style: face(12, FontWeight.w400, hint(c))),
+        Text(
+          '仅对进入本机代理且能识别来源的新连接生效。勾选应用不会接管它自行发出的 TCP 或 UDP 流量。保存会重启正在运行的智能分流。',
+          style: face(12, FontWeight.w400, hint(c)),
+        ),
         const SizedBox(height: 14),
         TextField(
           onChanged: (v) => setState(() => query = v.trim().toLowerCase()),

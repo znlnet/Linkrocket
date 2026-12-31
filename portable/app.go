@@ -73,6 +73,7 @@ func (a *App) status() object {
 	if a.updates != nil {
 		s["macVersion"] = a.macVersion
 	}
+	s["tcpProxy"], s["udpProxy"] = !a.c.DisableTCP, a.c.UDP
 	if a.run != nil {
 		s["since"] = a.run.start.UnixMilli()
 		s["upload"] = a.run.up.Load()
@@ -119,7 +120,7 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		}
 		// Only an explicit disconnect may enter direct standby. A failure,
 		// quit, removal, or engine crash must never trigger this fallback.
-		standby := a.hold && a.systemProxy == "active" && a.run != nil
+		standby := !a.c.DisableTCP && a.hold && a.systemProxy == "active" && a.run != nil
 		a.stop()
 		if standby {
 			run, err := a.startOn(a.c, proxyAddr, nil, true)
@@ -132,6 +133,9 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		return nil
 	}
 	if r.Op == "browser" {
+		if a.c.DisableTCP {
+			return errors.New("请先在设置中开启 TCP 代理")
+		}
 		if a.run == nil {
 			return errors.New("请先启动本机代理")
 		}
@@ -186,6 +190,17 @@ func (a *App) handle(ctx context.Context, r Action) error {
 	next := a.c.clone()
 	restart, disconnect := false, false
 	switch r.Op {
+	case "setTCP", "setUDP":
+		if r.Op == "setTCP" {
+			next.DisableTCP = !r.Value
+		} else {
+			next.UDP = r.Value
+		}
+		if next.DisableTCP == a.c.DisableTCP && next.UDP == a.c.UDP {
+			return nil
+		}
+		disconnect = next.DisableTCP && (!next.UDP || a.standby != nil)
+		restart = !disconnect && a.run != nil
 	case "add":
 		if len(next.Profiles) >= 100 {
 			return errors.New("节点来源已达上限")
@@ -327,6 +342,12 @@ func (a *App) handle(ctx context.Context, r Action) error {
 		a.stop()
 	}
 	a.c = next
+	if next.DisableTCP {
+		a.hold = false
+		if a.systemProxy == "active" {
+			a.systemProxy = "local"
+		}
+	}
 	switch r.Op {
 	case "add", "select", "refresh", "remove", "favorite":
 		a.menuRevision++

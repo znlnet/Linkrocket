@@ -19,12 +19,16 @@ const (
 	menuSmart
 	menuPaused
 	menuHold
+	menuNoTCP
 )
 
 // The Cocoa host uses private pipes so controls work while WebKit is
 // suspended. Only display labels and per-snapshot menu IDs cross into the native menu.
 func (a *App) menuFlags(legacy bool) int {
 	flags := 0
+	if a.c.DisableTCP {
+		flags |= menuNoTCP
+	}
 	if a.run != nil {
 		flags |= menuRunning
 	}
@@ -179,6 +183,9 @@ func (menu *nodeMenu) selectNode(ctx context.Context, a *App, token string) erro
 // Native feedback is separate from user actions. The Cocoa host sends
 // 'h' only when its own endpoints are in effect and pause is enabled.
 func (a *App) macProxyFeedback(op byte) bool {
+	if a.c.DisableTCP && (op == 'h' || op == 'y') {
+		op = 'n'
+	}
 	switch op {
 	case 'h', 'y':
 		a.systemProxy = "active"

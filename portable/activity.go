@@ -95,7 +95,7 @@ func (w *accessWriter) accept(line string) {
 		return
 	}
 	tag = strings.TrimSuffix(tag, "]")
-	blocked := tag == "reject"
+	blocked := tag == "reject" || tag == "tcp-off"
 	if !blocked && tag != "direct" {
 		via, ok = w.labels[tag]
 		if !ok {
@@ -105,8 +105,8 @@ func (w *accessWriter) accept(line string) {
 			via = "VLESS"
 		}
 	}
-	if strings.HasPrefix(target, "tcp:") {
-		target = "//" + strings.TrimPrefix(target, "tcp:")
+	if strings.HasPrefix(target, "tcp:") || strings.HasPrefix(target, "udp:") {
+		target = "//" + target[4:]
 	}
 	u, err := url.Parse(target)
 	if err != nil || u.Host == "" || (u.Scheme != "" && u.Scheme != "http" && u.Scheme != "https") {

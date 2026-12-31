@@ -45,6 +45,25 @@ class _Preferences extends StatefulWidget {
 class _PreferencesState extends State<_Preferences> {
   late ThemeMode mode = widget.view.theme;
   late bool smart = widget.view.smart;
+  late ({bool tcp, bool udp})? protocols = widget.view.proxyProtocols;
+  bool saving = false;
+  String? protocolError;
+
+  Future<void> changeProtocol(String op, bool enabled) async {
+    setState(() {
+      saving = true;
+      protocolError = null;
+    });
+    try {
+      final result = await widget.view.network!({'op': op, 'value': enabled});
+      protocols = (tcp: result['tcpProxy'] as bool, udp: result['udpProxy'] as bool);
+    } catch (e) {
+      protocolError = e is FormatException && e.message.isNotEmpty ? e.message : '未能确认代理设置，请重新打开设置查看。';
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext c) {
     final v = widget.view;
@@ -52,14 +71,32 @@ class _PreferencesState extends State<_Preferences> {
       if (v.proxyWindow != null) ...[
         Text('应用代理', style: face(15, semi, accent(c))),
         const SizedBox(height: 8),
-        const SelectableText('HTTP / SOCKS5   127.0.0.1:17890'),
+        SelectableText(protocols?.tcp == false ? 'SOCKS5   127.0.0.1:17890' : 'HTTP / SOCKS5   127.0.0.1:17890'),
         const SizedBox(height: 6),
-        Text(
-          v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS
-              ? '连接时默认设置系统网页代理。暂停后保留本机代理并直连，退出时恢复。可在菜单栏选择「完全断开并还原」。'
-              : '启动后可打开独立的代理浏览器，或在其他应用中填写上方地址。系统代理保持不变。关闭控制窗口会停止代理。',
-          style: face(13, FontWeight.w400, hint(c)),
-        ),
+        if (protocols != null && v.network != null) ...[
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('TCP 代理'),
+            subtitle: Text(v.clientVersion != null ? '支持 HTTP 和 SOCKS5。关闭后恢复原系统网页代理。' : '支持 HTTP 和 SOCKS5，供浏览器等应用使用。'),
+            value: protocols!.tcp,
+            onChanged: saving ? null : (value) => changeProtocol('setTCP', value),
+          ),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('UDP 代理'),
+            subtitle: const Text('仅适用于支持 SOCKS5 UDP 转发的应用和节点，系统网页代理不会接管 UDP。'),
+            value: protocols!.udp,
+            onChanged: saving ? null : (value) => changeProtocol('setUDP', value),
+          ),
+          Text(saving ? '正在应用设置…' : '更改会重启运行中的代理。两项都关闭时断开连接。', style: face(12, FontWeight.w400, hint(c))),
+          if (protocolError != null) Text(protocolError!, style: face(13, semi, Theme.of(c).colorScheme.error)),
+        ] else
+          Text(
+            v.systemProxy.isNotEmpty || Theme.of(c).platform == TargetPlatform.macOS
+                ? '连接时默认设置系统网页代理。暂停后保留本机代理并直连，退出时恢复。可在菜单栏选择「完全断开并还原」。'
+                : '启动后可打开独立的代理浏览器，或在其他应用中填写上方地址。系统代理保持不变。关闭控制窗口会停止代理。',
+            style: face(13, FontWeight.w400, hint(c)),
+          ),
         if (v.clientVersion != null && v.network != null)
           ListTile(
             contentPadding: EdgeInsets.zero,

@@ -190,6 +190,7 @@ static BOOL agree(NSString *title, NSString *detail, NSString *action) {
 }
 static void updateStatus(void) {
     BOOL ready=menuFlags>=0;
+    BOOL tcp=ready && !(menuFlags & NoTCP);
     BOOL running=ready && (menuFlags & Running);
     BOOL selected=ready && (menuFlags & Selected);
     BOOL paused=ready && (menuFlags & Paused);
@@ -203,6 +204,7 @@ static void updateStatus(void) {
 
     if (running && effective && !pending) state=(menuFlags & Smart) ? @"系统网页代理 · 智能分流" : @"系统网页代理 · 全局代理";
     if (running && applied && !effective) state=@"系统代理未生效 · 仅本机";
+    if (running && !tcp) state=@"仅 UDP 代理 · SOCKS5";
     if (paused) state=@"节点已暂停 · 流量直连";
     if (pending) state=testing ? @"正在检测节点 HTTPS…" : @"Linkrocket · 正在处理…";
     static char reported;
@@ -210,17 +212,17 @@ static void updateStatus(void) {
     if (ready && !quitting && status!=reported && write(controlFD,&status,1)==1) reported=status;
     [summaryItem setTitle:state];
     [autoItem setState:automaticProxy() ? 1 : 0];
-    [autoItem setEnabled:ready && !pending && !changing && !paused];
+    [autoItem setEnabled:tcp && !pending && !changing && !paused];
     [holdItem setState:keepOnPause() ? 1 : 0];
-    [holdItem setEnabled:ready && !pending && !changing && !paused && automaticProxy()];
+    [holdItem setEnabled:tcp && !pending && !changing && !paused && automaticProxy()];
     [testItem setEnabled:selected && !pending && !changing];
-    [quickItem setEnabled:selected && !running && !paused && !pending && !changing && !lastProxy()];
+    [quickItem setEnabled:tcp && selected && !running && !paused && !pending && !changing && !lastProxy()];
     [recoverItem setTitle:((running || paused) && applied) ? @"完全断开并还原" : @"恢复系统代理"];
     [recoverItem setHidden:!ready || !lastProxy()];
     [recoverItem setEnabled:ready && !pending && !changing];
     [toggleItem setTitle:paused ? @"恢复节点代理" : running ? (hold ? @"暂停节点并直连" : @"断开连接") : (selected ? @"连接当前节点" : @"打开窗口添加节点…")];
     [toggleItem setEnabled:ready && !pending && !changing];
-    [browserItem setEnabled:running && !pending];
+    [browserItem setEnabled:tcp && running && !pending];
     [nodesItem setEnabled:selected && !pending];
     [modeItem setEnabled:ready && !pending];
     [smartItem setState:(ready && (menuFlags & Smart)) ? 1 : 0];
@@ -381,7 +383,7 @@ static void handleLine(void) {
     if (!line[0] || !strchr("@=+-",line[0])) return;
     char *end=NULL;
     long value=strtol(line+1,&end,10);
-    if (end==line+1 || value<0 || value>63 || (*end && *end!=' ')) return;
+    if (end==line+1 || value<0 || value>127 || (*end && *end!=' ')) return;
     int before=menuFlags;
     menuFlags=(int)value;
     if (before<0 && lastProxy()) {
@@ -556,7 +558,7 @@ static void handleLine(void) {
     // may happen on different turns of the run loop. Only re-read here.
     if (probe%4==0 && applied && menuFlags>=0 && (menuFlags & Running) &&
         !(menuFlags & Hold) && keepOnPause() && automaticProxy()) updateStatus();
-    if (probe%20==0 && applied && menuFlags>=0 && (menuFlags & (Running|Paused)) && automaticProxy()) {
+    if (probe%20==0 && applied && menuFlags>=0 && !(menuFlags & NoTCP) && (menuFlags & (Running|Paused)) && automaticProxy()) {
         NSString *current=primaryService();
         if (current && ![current isEqualToString:[lastProxy() objectForKey:@"service"]]) {
             setSystemProxy(NO);

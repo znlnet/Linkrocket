@@ -27,6 +27,12 @@ int main(void) {
     assert(proxyChange(idle,Selected,1,1)==ProxyRestore);
     assert(proxyChange(idle,Selected,1,0)==ProxyUnchanged);
     assert(proxyChange(Selected,Running,0,0)==ProxyUnchanged);
+    int udpOnly = Running | NoTCP | Selected;
+    assert(proxyChange(Selected,udpOnly,1,0)==ProxyUnchanged);
+    assert(proxyChange(live,udpOnly,1,1)==ProxyRestore);
+    assert(proxyChange(udpOnly,live,1,0)==ProxyEnable);
+    assert(proxyChange(udpOnly,Selected,1,0)==ProxyUnchanged);
+    assert(proxyFeedback(udpOnly,1,1,1)=='n');
 
     double saved=0;
     NSRect frame={{120,70},{1040,740}}, visible={{0,30},{1440,870}};

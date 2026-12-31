@@ -17,6 +17,7 @@ func TestActivitySafety(t *testing.T) {
 	var a Activity
 	w := accessWriter{activity: &a, labels: map[string]string{"selected": "Tokyo", "group3": "Osaka"}}
 	for _, line := range []string{
+		" from udp:127.0.0.1:123 accepted udp:video.invalid:443 [application >> selected]",
 		" from 127.0.0.1:123 accepted http://u:secret@example.com:99/token?q=private [client -> selected]",
 		" from 127.0.0.1:123 accepted //service.example:443 [client -> group3]",
 		" from 127.0.0.1:123 accepted tcp:[::1]:443 [client -> direct]",
@@ -29,7 +30,7 @@ func TestActivitySafety(t *testing.T) {
 		}
 	}
 	got := a.recent()
-	if len(got) != 4 || got[3].Host != "example.com" || got[2].Via != "Osaka" || got[1].Host != "::1" || !got[0].Blocked {
+	if len(got) != 5 || got[4].Host != "video.invalid" || got[4].Via != "Tokyo" || got[3].Host != "example.com" || got[2].Via != "Osaka" || got[1].Host != "::1" || !got[0].Blocked {
 		t.Fatal(got)
 	}
 	for i := 0; i < 305; i++ {

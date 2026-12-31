@@ -217,6 +217,8 @@ void main() {
       final finished = Completer<void>();
       var probes = 0;
       var savedApps = <String>[];
+      var tcp = true;
+      var udp = false;
       int reveals = 0;
       int checks = 0;
       final resize = <bool>[];
@@ -262,7 +264,16 @@ void main() {
             refresh: (_) {},
             mobileCamera: mobile,
             proxyWindow: mobile ? null : () {},
+            proxyProtocols: mobile ? null : (tcp: tcp, udp: udp),
             network: (r) async {
+              if (r['op'] == 'setTCP' || r['op'] == 'setUDP') {
+                if (r['op'] == 'setTCP') {
+                  tcp = r['value'] as bool;
+                } else {
+                  udp = r['value'] as bool;
+                }
+                return {'tcpProxy': tcp, 'udpProxy': udp};
+              }
               if (r['op'] == 'activity') return {'policy': <String, dynamic>{}, 'visits': <Map<String, dynamic>>[]};
               if (r['op'] == 'applications') {
                 return {
@@ -404,11 +415,21 @@ void main() {
       expect(checks, 0);
       if (mobile) {
         expect(find.text('检查更新'), findsNothing);
+        expect(find.text('UDP 代理'), findsNothing);
       } else {
+        await t.tap(find.text('UDP 代理'));
+        await t.pumpAndSettle();
+        expect((tcp, udp), (true, true));
+        await t.tap(find.text('TCP 代理'));
+        await t.pumpAndSettle();
+        expect((tcp, udp), (false, true));
+        expect(find.text('SOCKS5   127.0.0.1:17890'), findsOneWidget);
         expect(find.textContaining('Linkrocket 0.2.6'), findsOneWidget);
+        await t.ensureVisible(find.text('检查更新'));
         await t.tap(find.text('检查更新'));
         await t.pumpAndSettle();
         expect(checks, 1);
+        await t.ensureVisible(find.text('代理软件列表'));
         await t.tap(find.text('代理软件列表'));
         await t.pumpAndSettle();
         await t.tap(find.text('Example Browser'));
@@ -417,6 +438,7 @@ void main() {
         await t.pumpAndSettle();
         expect(savedApps, ['a']);
       }
+      await t.ensureVisible(find.byTooltip('订阅地址'));
       await tap('订阅地址');
       expect(reveals, 0);
       await t.tap(find.text('显示地址'));

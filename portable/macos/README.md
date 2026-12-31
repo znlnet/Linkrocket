@@ -35,7 +35,7 @@
 
 - `Linkrocket.m` 提供 AppKit 主窗口和菜单，用系统 WKWebView 的临时数据存储运行 Flutter Web。入口来自 `lib/portable.dart`。UI、字体和渲染资源均随包提供。主窗口只加载当前控制程序的本机地址。
 - `os_darwin.go` 对接用户目录、单实例文件锁、浏览器启动及窗口生命周期。配置通过 AES-GCM 存储。每次安装使用独立的本地随机密钥，保存在当前用户的私有目录。窗口的生命周期独立于 WebKit 前后台定时器。
-- `Helpers/parser` 从本项目所含 Hiddify 启动器源码编译，通过相对路径加载 `Frameworks/hiddify-core.dylib`，只将 VLESS 链接转换为出站参数。Xray 负责 TCP 转发。运行时监听本机 HTTP 和 SOCKS5 的端口为 17890。
+- `Helpers/parser` 从本项目所含 Hiddify 启动器源码编译，通过相对路径加载 `Frameworks/hiddify-core.dylib`，只将 VLESS 链接转换为出站参数。TCP 和 UDP 可在应用代理设置中独立切换，旧配置默认只开启 TCP。连接入口为 127.0.0.1:17890。UDP 需要支持 SOCKS5 UDP ASSOCIATE 的应用和节点，协商时使用 TCP 控制连接，数据发往 Xray 返回的本地 UDP 端口。仅开启 UDP 时不接管系统网页代理，关闭最后一项会停止代理。暂停直连只保留 TCP。流量计数仅包含由控制器转发的 TCP 数据。
 - 主窗口不要求安装其他浏览器。可选的「打开代理浏览器」只对专用的 Chrome、Edge、Brave、Chromium 用户目录生效。默认使用 SystemConfiguration 配置当前服务的网页代理，不安装 VPN 扩展。已有代理或 PAC 时保留原设置。项目根目录的 `macos/` 仍保留独立的 Flutter 原生工程。
 
 ## 分流与日志

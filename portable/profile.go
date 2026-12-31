@@ -40,6 +40,9 @@ type Profile struct {
 	Nodes         []Node
 }
 type Config struct {
+	// Missing fields in an existing profile retain the original TCP-only mode.
+	DisableTCP         bool     `json:",omitempty"`
+	UDP                bool     `json:",omitempty"`
 	Applications       []string `json:",omitempty"`
 	Policy             Policy
 	Smart              bool
