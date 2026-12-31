@@ -243,3 +243,13 @@ func TestWebSocketSettingsScope(t *testing.T) {
 		}
 	}
 }
+
+func TestUDPOnlyMenu(t *testing.T) {
+	a := testApp(t)
+	a.macProxyFeedback('h')
+	send(t, a, Action{Op: "setUDP", Value: true})
+	send(t, a, Action{Op: "setTCP", Value: false})
+	if a.hold || a.menuFlags(false)&menuNoTCP == 0 {
+		t.Fatal("web proxy still requested")
+	}
+}
