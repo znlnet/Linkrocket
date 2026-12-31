@@ -21,7 +21,7 @@ def prepare(cache,out):
             raw=json.dumps(rows,ensure_ascii=False,separators=(',',':')).encode()
             (out/(name+'.json.gz')).write_bytes(gzip.compress(raw,mtime=0))
         del obj['sets']
-        (out/'index.json').write_text(json.dumps(obj,ensure_ascii=False))
+        (out/'index.json').write_text(json.dumps(obj,ensure_ascii=False),encoding='utf-8')
         for path in (res/'licenses').iterdir():shutil.copyfile(path,out/path.name)
 if __name__=='__main__':
     args=argparse.ArgumentParser()

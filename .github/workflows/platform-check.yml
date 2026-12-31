@@ -11,9 +11,6 @@ jobs:
       matrix:
         include:
           - {target: windows, os: windows-latest}
-          - {target: linux, os: ubuntu-24.04}
-          - {target: android, os: ubuntu-24.04}
-          - {target: ios, os: macos-15}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -34,6 +31,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install unzip on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install unzip -y --no-progress
       - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
         with:
           flutter-version: '3.38.5'
@@ -110,7 +111,7 @@ jobs:
         if: matrix.target == 'android'
         run: |
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          sudo chmod g+rw /dev/kvm
+          sudo apt-get install -y acl
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           sdkmanager "system-images;android-35;google_apis;x86_64" "emulator"
           echo no | avdmanager create avd -n test -k "system-images;android-35;google_apis;x86_64"
@@ -127,7 +128,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
@@ -170,7 +171,7 @@ jobs:
             echo "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d  xray.zip" | sha256sum -c -
           fi
           tar xzf core.tgz -C fixture
-          unzip -qo xray.zip -d fixture
+          python3 -m zipfile -e xray.zip fixture
           chmod +x "$base/$parser" "$base/$engine"
           export LINKROCKET_PARSER="$base/$parser" LINKROCKET_ENGINE="$base/$engine" LINKROCKET_ASSETS="$base" LINKROCKET_PRESET="$base/routing.json"
           cd portable

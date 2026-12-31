@@ -64,14 +64,14 @@ def enhanced_rules(folder):
 
 
 def compile_rules(cache, res):
-    manifest=json.loads((HERE/'rules.lock.json').read_text())
+    manifest=json.loads((HERE/'rules.lock.json').read_text(encoding='utf-8'))
     with ThreadPoolExecutor(max_workers=5) as pool:
         list(pool.map(lambda name: fetch(cache, name, manifest[name]), manifest))
     data={'profiles':{},'sets':{},'groups':{}}
     def rows(name,section=None):
         if name not in manifest:raise ValueError(name)
         active=section is None
-        for line in (cache/name).read_text().splitlines():
+        for line in (cache/name).read_text(encoding='utf-8').splitlines():
             line=line.partition('#')[0].strip()
             if not line:continue
             if line.startswith('['):active=line==section
@@ -139,7 +139,7 @@ def compile_rules(cache, res):
         data['profiles'][name]=result
         print(name,result['count'],dict(result['skipped']),result['final'],flush=True)
     data['enhanced']=enhanced_rules(cache/'loyal')
-    (res/'routing.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
+    (res/'routing.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     licenses=res/'licenses'
     licenses.mkdir(exist_ok=True)
     for src in SOURCE:
@@ -159,4 +159,4 @@ entries by destination. URL inspection, user-agent and ASN matches are omitted.
 Only ads uses sr_cnip for remaining requests. No DNS overrides or TLS interception.
 Original sources and corresponding text licenses are identified here and in
 Routing-hashes.json. Rebuild with portable/macos/rules.py.
-"""+''.join('https://github.com/'+s.rsplit('/',1)[0]+'/tree/'+s.rsplit('/',1)[1]+'\n' for s in SOURCE.values()))
+"""+''.join('https://github.com/'+s.rsplit('/',1)[0]+'/tree/'+s.rsplit('/',1)[1]+'\n' for s in SOURCE.values()),encoding='utf-8')
