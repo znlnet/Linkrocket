@@ -60,7 +60,7 @@ def build(cache,out,temp):
         CFBundleIdentifier='dev.linkrocket.portable',CFBundleIconFile='Linkrocket.icns',CFBundleInfoDictionaryVersion='6.0',
         CFBundlePackageType='APPL',CFBundleShortVersionString=VERSION,CFBundleVersion=BUILD,
         CFBundleDevelopmentRegion='zh_CN',CFBundleSupportedPlatforms=['MacOSX'],NSPrincipalClass='NSApplication',
-        LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,LSMultipleInstancesProhibited=True,
+        LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,LSMultipleInstancesProhibited=True,LSUIElement=True,
         NSAppTransportSecurity={'NSAllowsLocalNetworking':True},
         NSHumanReadableCopyright=f'Linkrocket {VERSION} · Based on Hiddify App & Core 5.9.15 · Xray Core 26.12.22')
     (contents/'Info.plist').write_bytes(plistlib.dumps(plist))

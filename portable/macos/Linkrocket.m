@@ -150,6 +150,8 @@ static void installMenu(id host) {
 }
 
 static NSStatusItem *statusItem;
+static NSMenu *statusMenu;
+static NSTimer *menuClickTimer;
 static NSMenuItem *summaryItem, *toggleItem, *browserItem, *restoreItem;
 static NSMenuItem *nodesItem, *modeItem, *smartItem, *globalItem;
 static NSMenu *buildingMenu, *currentGroup;
@@ -169,6 +171,16 @@ static void messageBox(NSString *title, NSString *detail) {
 
 #include "SystemProxy.h"
 #include "RocketIcon.h"
+static unsigned flameFrame;
+static void updateMenuImage(void) {
+    static NSImage *previous;
+    BOOL reduced=menuFlags>=0 && (menuFlags & Running) && [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
+    NSImage *image=rocketImage(menuFlags,flameFrame,reduced);
+    if (image!=previous) {
+        [[statusItem button] setImage:image];
+        previous=image;
+    }
+}
 static NSMenuItem *autoItem,*recoverItem,*testItem,*quickItem,*holdItem;
 static BOOL testing;
 // This is only a stop preference. Never restore a live connection or
@@ -233,7 +245,7 @@ static void updateStatus(void) {
     [updateItem setEnabled:ready && !updating];
     NSStatusBarButton *button=[statusItem button];
     [button setToolTip:state];
-    [button setImage:rocketImage(running)];
+    updateMenuImage();
 }
 
 static NSMenuItem *entry(NSMenu *menu, NSString *title, SEL action, id target) {
@@ -271,8 +283,12 @@ static void installStatusItem(id host) {
     [menu addItem:[NSMenuItem separatorItem]];
     updateItem=entry(menu,@"检查更新…",@selector(checkUpdate:),host);
     entry(menu,@"退出 Linkrocket",@selector(terminate:),app);
-    [statusItem setMenu:menu];
-    [menu release];
+    // Attaching the menu directly consumes the first click before a double click can arrive.
+    statusMenu=menu;
+    NSStatusBarButton *button=[statusItem button];
+    [button setTarget:host];
+    [button setAction:@selector(statusClicked:)];
+    [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
     updateStatus();
 }
 
@@ -440,6 +456,29 @@ static void handleLine(void) {
     if ([window isMiniaturized]) [window deminiaturize:nil];
     [window makeKeyAndOrderFront:nil];
 }
+- (void)openStatusMenu:(NSTimer*)timer {
+    menuClickTimer=nil;
+    if (quitting) return;
+    NSStatusBarButton *button=[statusItem button];
+    [button highlight:YES];
+    [statusMenu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,-3) inView:button];
+    [button highlight:NO];
+}
+- (void)handleStatusClick:(NSEvent*)event {
+    [menuClickTimer invalidate];
+    menuClickTimer=nil;
+    if ([event type]!=NSEventTypeLeftMouseUp || ([event modifierFlags] & NSEventModifierFlagControl)) {
+        [self openStatusMenu:nil];
+    } else if ([event clickCount]>=2) {
+        [self showWindow:nil];
+    } else {
+        menuClickTimer=[NSTimer scheduledTimerWithTimeInterval:[NSEvent doubleClickInterval]
+            target:self selector:@selector(openStatusMenu:) userInfo:nil repeats:NO];
+    }
+}
+- (void)statusClicked:(id)sender {
+    [self handleStatusClick:[app currentEvent]];
+}
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)sender hasVisibleWindows:(BOOL)visible {
     [self showWindow:nil];
     return NO;
@@ -554,6 +593,10 @@ static void handleLine(void) {
     if (quitting || changing) return;
     static unsigned probe;
     ++probe;
+    if (menuFlags>=0 && (menuFlags & Running)) {
+        ++flameFrame;
+        updateMenuImage();
+    }
     // Applying preferences and observing the resulting active service
     // may happen on different turns of the run loop. Only re-read here.
     if (probe%4==0 && applied && menuFlags>=0 && (menuFlags & Running) &&
@@ -603,14 +646,19 @@ static void handleLine(void) {
     if (!quitting && endpoint) [sender loadRequest:[NSURLRequest requestWithURL:endpoint]];
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {return NO;}
-- (void)applicationWillTerminate:(NSNotification*)notification {quitting=YES; stopController();}
+- (void)applicationWillTerminate:(NSNotification*)notification {
+    quitting=YES;
+    [menuClickTimer invalidate];
+    menuClickTimer=nil;
+    stopController();
+}
 @end
 
 int main(void) {
     @autoreleasepool {
         signal(SIGPIPE,SIG_IGN);
         app=[NSApplication sharedApplication];
-        [app setActivationPolicy:0];
+        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
         RocketHost *host=[RocketHost new];
         installMenu(host);
         [app setDelegate:host];

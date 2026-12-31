@@ -3,6 +3,7 @@
 #include <objc/NSObject.h>
 #include <stdint.h>
 typedef struct { double width, height; } NSSize;
+typedef struct {double x,y;} NSPoint;
 typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 #define NSMakeSize(w,h) ((NSSize){w,h})
 #define NSMakeRect(x,y,w,h) ((NSRect){{x,y},{w,h}})
@@ -32,7 +33,15 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 + (instancetype)requestWithURL:(NSURL*)url;
 - (NSURL*)URL;
 @end
+enum { NSEventTypeLeftMouseUp=2, NSEventMaskLeftMouseUp=1<<2, NSEventMaskRightMouseUp=1<<4, NSEventModifierFlagControl=1<<18 };
+@interface NSEvent:NSObject
++ (double)doubleClickInterval;
+- (NSUInteger)type;
+- (NSUInteger)modifierFlags;
+- (NSInteger)clickCount;
+@end
 @interface NSMenu:NSObject
+- (BOOL)popUpMenuPositioningItem:(NSMenuItem*)item atLocation:(NSPoint)point inView:(id)view;
 - (instancetype)initWithTitle:(NSString*)name;
 - (NSMenuItem*)addItemWithTitle:(NSString*)t action:(SEL)sel keyEquivalent:(NSString*)s;
 - (void)addItem:(NSMenuItem*)item;
@@ -54,6 +63,10 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 - (void)setTemplate:(BOOL)value;
 @end
 @interface NSStatusBarButton:NSObject
+- (void)setTarget:(id)target;
+- (void)setAction:(SEL)action;
+- (NSInteger)sendActionOn:(NSUInteger)mask;
+- (void)highlight:(BOOL)highlight;
 - (void)setImage:(NSImage*)image;
 - (void)setTitle:(NSString*)title;
 - (void)setToolTip:(NSString*)value;
@@ -67,6 +80,7 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 - (NSStatusItem*)statusItemWithLength:(double)length;
 @end
 @interface NSApplication:NSObject
+- (NSEvent*)currentEvent;
 + (instancetype)sharedApplication;
 - (BOOL)setActivationPolicy:(NSInteger)policy;
 - (void)setMainMenu:(NSMenu*)menu;
@@ -89,7 +103,7 @@ typedef struct { struct {double x,y;} origin; NSSize size; } NSRect;
 + (instancetype)sharedWorkspace;
 - (BOOL)accessibilityDisplayShouldReduceMotion;
 @end
-enum { NSWindowStyleMaskFullScreen = 1 << 14 };
+enum { NSWindowStyleMaskFullScreen = 1 << 14, NSApplicationActivationPolicyAccessory = 1 };
 @interface NSWindow:NSObject
 - (NSUInteger)styleMask;
 - (NSScreen*)screen;
@@ -145,7 +159,6 @@ enum { WKNavigationActionPolicyCancel=0, WKNavigationActionPolicyAllow=1 };
 extern int32_t SecKeychainFindGenericPassword(void*,uint32_t,const char*,uint32_t,const char*,uint32_t*,void**,void*);
 extern int32_t SecKeychainItemFreeContent(void*,void*);
 
-typedef struct {double x,y;} NSPoint;
 #define NSMakePoint(x,y) ((NSPoint){x,y})
 @interface NSImage (Drawing)
 - (instancetype)initWithSize:(NSSize)size;

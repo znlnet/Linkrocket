@@ -39,6 +39,21 @@ static void waitForTitle(NSString *expected) {
     }
 }
 
+static int openedMenus;
+@interface ClickTestHost : RocketHost
+@end
+@implementation ClickTestHost
+- (void)openStatusMenu:(NSTimer*)timer {
+    menuClickTimer=nil;
+    ++openedMenus;
+}
+@end
+
+static NSEvent *mouseUp(NSEventType type, NSInteger count) {
+    return [NSEvent mouseEventWithType:type location:NSZeroPoint modifierFlags:0 timestamp:0
+        windowNumber:window.windowNumber context:nil eventNumber:1 clickCount:count pressure:0];
+}
+
 @interface SidebarTest : NSObject<NSApplicationDelegate>
 @end
 @implementation SidebarTest
@@ -48,13 +63,24 @@ static void waitForTitle(NSString *expected) {
 - (void)exerciseWindow {
     @autoreleasepool {
         assert([app isRunning]);
+        assert([app activationPolicy]==NSApplicationActivationPolicyAccessory);
+        NSImage *off=rocketImage(0,0,NO), *paused=rocketImage(Paused,0,NO);
+        NSImage *shortJet=rocketImage(Running,0,NO), *longJet=rocketImage(Running,2,NO);
+        assert(off==rocketImage(0,1,NO) && paused==rocketImage(Paused,2,NO));
+        assert(longJet==rocketImage(Running,0,YES) && longJet==rocketImage(Running,1,YES));
+        assert(![[shortJet TIFFRepresentation] isEqual:[longJet TIFFRepresentation]]);
+        assert(![[off TIFFRepresentation] isEqual:[shortJet TIFFRepresentation]]);
+        assert(![[off TIFFRepresentation] isEqual:[paused TIFFRepresentation]]);
+        assert(![[paused TIFFRepresentation] isEqual:[shortJet TIFFRepresentation]]);
+        assert(paused==rocketImage(Paused|Hold,3,YES));
+        assert([off isTemplate] && [longJet isTemplate] && [paused isTemplate]);
         NSRect screen=[[NSScreen mainScreen] visibleFrame];
         assert(screen.size.width>=790);
         NSRect frame=NSMakeRect(0,0,MIN(960,screen.size.width),540);
         window=[[TestWindow alloc] initWithContentRect:frame styleMask:15
                     backing:NSBackingStoreBuffered defer:NO];
         [window setContentMinSize:NSMakeSize(400,530)];
-        RocketHost *host=[RocketHost new];
+        ClickTestHost *host=[ClickTestHost new];
         WKWebViewConfiguration *cfg=[WKWebViewConfiguration new];
         [cfg setWebsiteDataStore:[WKWebsiteDataStore nonPersistentDataStore]];
         [[cfg userContentController] addScriptMessageHandlerWithReply:host
@@ -111,6 +137,19 @@ static void waitForTitle(NSString *expected) {
         printf("Animated frame changes: shrink %.3fs, restore %.3fs, intermediate notifications %u\n",
                collapseTime,lastDuration,intermediateFrames);
         printf("AppKit animation duration requests: %u\n",timingRequests);
+        assert(![host windowShouldClose:window] && ![window isVisible] && [app isRunning]);
+        assert(![host applicationShouldTerminateAfterLastWindowClosed:app]);
+        [host handleStatusClick:mouseUp(NSEventTypeLeftMouseUp,1)];
+        assert(menuClickTimer && ![window isVisible]);
+        [host handleStatusClick:mouseUp(NSEventTypeLeftMouseUp,2)];
+        assert([window isVisible] && [app activationPolicy]==NSApplicationActivationPolicyAccessory);
+        assert(!menuClickTimer && !openedMenus);
+        [host handleStatusClick:mouseUp(NSEventTypeLeftMouseUp,1)];
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:[NSEvent doubleClickInterval]+0.1]];
+        assert(openedMenus==1 && !menuClickTimer);
+        [host handleStatusClick:mouseUp(NSEventTypeRightMouseUp,1)];
+        assert(openedMenus==2 && !menuClickTimer);
+        printf("Static paused rocket, single/right clicks, double-click restore and accessory mode passed\n");
         [window orderOut:nil];
         exit(0);
     }
@@ -120,7 +159,7 @@ static void waitForTitle(NSString *expected) {
 int main(void) {
     @autoreleasepool {
         app=[NSApplication sharedApplication];
-        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
         [app setDelegate:[SidebarTest new]];
         [app run];
     }
