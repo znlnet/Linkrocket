@@ -9,6 +9,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+from macos.version import VERSION
+
 artifacts = {
     'windows-amd64.tar.gz': ('96736e5c2cdc5c5ad74a0fc57927f5f3461c6b80cf7941527f8a2a6a763fd3e3',
       'https://github.com/hiddify/hiddify-core/releases/download/v5.9.15/hiddify-lib-windows-amd64.tar.gz'),
@@ -43,7 +45,7 @@ if len(noto) != 1 or b'License:' not in noto[0]:
     raise SystemExit('Missing Noto CJK license in portable/ui.html')
 files={
     'Linkrocket.exe':exe.read_bytes(),
-    '使用说明.txt':Path('portable/使用说明.txt').read_text(encoding='utf-8').replace('\n','\r\n').encode('utf-8-sig'),
+    '使用说明.txt':Path('portable/使用说明.txt').read_text(encoding='utf-8').replace('{version}', VERSION).replace('\n','\r\n').encode('utf-8-sig'),
     'licenses/Hiddify-App.md':Path('LICENSE.md').read_bytes(),
     'licenses/Hiddify-Core.md':Path('hiddify-core/LICENSE.md').read_bytes(),
     'licenses/Flutter.txt':(flutter/'LICENSE').read_bytes(),
@@ -54,7 +56,7 @@ files={
     'licenses/Noto-CJK.txt':noto[0].replace(b'<\\/script', b'</script'),
     'licenses/Roboto.txt':(flutter/'bin/cache/artifacts/material_fonts/Roboto_LICENSE.txt').read_bytes(),
     'licenses/MaterialIcons.txt':(flutter/'bin/cache/artifacts/material_fonts/MaterialIcons_LICENSE.txt').read_bytes(),
-    'licenses/Sources.txt':('Linkrocket 0.2.1 development snapshot, corresponding source in https://github.com/znlnet/Linkrocket/tree/linkrocket\n'
+    'licenses/Sources.txt':(f'Linkrocket {VERSION} Windows portable, corresponding source in https://github.com/znlnet/Linkrocket/tree/linkrocket\n'
     'https://github.com/hiddify/hiddify-app/tree/v5.9.15\n'
     'https://github.com/hiddify/hiddify-core/tree/v5.9.15\n'
     'https://github.com/XTLS/Xray-core/tree/v26.12.22\n'
@@ -75,7 +77,7 @@ for name in ('HiddifyCore.exe','hiddify-core.dll','libcronet.dll','xray.exe'):
     if files['core/'+name][:2]!=b'MZ':
         raise ValueError(name)
 files['SHA256SUMS.txt']=''.join(digest(data)+'  '+n+'\n' for n,data in sorted(files.items())).encode()
-target=out/'Linkrocket-0.2.1-Windows-x64.zip'
+target=out/f'Linkrocket-{VERSION}-Windows-x64-portable.zip'
 with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
     for n,data in sorted(files.items()):
         z.writestr('Linkrocket/'+n,data)

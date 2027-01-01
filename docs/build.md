@@ -1,6 +1,6 @@
 # Linkrocket 编译与发布
 
-[返回首页](../README.md) · [Mac 便携版](#mac-便携版) · [Windows](#windows) · [Android](#android) · [Apple 原生工程](#apple-原生工程) · [GitHub Actions](#github-actions)
+[返回首页](../README.md) · [Mac 便携版](#mac-便携版) · [Windows](#windows) · [Linux](#linux) · [Android](#android) · [Apple 原生工程](#apple-原生工程) · [GitHub Actions](#github-actions)
 
 ## 获取源码
 
@@ -66,9 +66,21 @@ Invoke-WebRequest -Uri https://github.com/hiddify/hiddify-core/releases/download
 tar.exe -xzf core-windows.tar.gz -C hiddify-core/bin
 ```
 
+## Linux
+
+在 Ubuntu 24.04 x64 上准备 Flutter 的 Linux 桌面工具链、GTK 3、Ayatana AppIndicator 和 libcurl 开发包。先完成下方的原生代码生成，再构建并在图形桌面中启动。
+
+```sh
+make CHANNEL=prod linux-amd64-libs
+flutter build linux --release --target lib/main_prod.dart
+build/linux/x64/release/bundle/hiddify
+```
+
+窗口标题为 Linkrocket。复制程序时保留整个 `bundle` 目录和可执行权限。`portable/os_linux.go` 仅供控制器测试，使用虚构配置。
+
 ## 原生代码生成
 
-原生工程入口为 `lib/main_prod.dart`。在 Windows、macOS 或 iOS 原生构建之前生成规则、翻译和 Dart 代码。Android 脚本已包含这些步骤。
+原生工程入口为 `lib/main_prod.dart`。在 Windows、Linux、macOS 或 iOS 原生构建之前生成规则、翻译和 Dart 代码。Android 脚本已包含这些步骤。
 
 ```sh
 python3 tool/prepare_routing.py
@@ -97,12 +109,13 @@ make CHANNEL=prod macos-libs
 flutter build macos --debug --target lib/main_prod.dart
 ```
 
-iOS 可先进行无签名编译检查。
+iOS 工程使用 `Runner/AppIcon.icon`，请选择 Xcode 26。以下命令分别构建未签名的设备版和可在模拟器中运行的调试版。
 
 ```sh
 make CHANNEL=prod ios-libs
 (cd ios && pod install)
 flutter build ios --release --no-codesign --target lib/main_prod.dart
+flutter build ios --simulator --debug --target lib/main_prod.dart
 ```
 
 实机测试隧道时，需要为主程序和扩展配置开发团队、Bundle ID、App Group、Network Extension 与签名描述文件。核对 [iOS 配置](../ios/Base.xcconfig) 和 [Mac 扩展配置](../macos/Runner/Configs/NetworkExtension.xcconfig) 中的占位标识。
@@ -133,9 +146,9 @@ python3 tool/package_preview.py
 
 | 流程 | 触发方式与结果 |
 | --- | --- |
-| [Mac 发布](../.github/workflows/release-macos.yml) | 在 `linkrocket` 分支递增 [VERSION](../portable/macos/VERSION) 并更新[发布说明](../portable/macos/RELEASE_NOTES.md)，也可手动运行。验证包、签名和更新后创建 Release。 |
+| [多平台发布](../.github/workflows/release-macos.yml) | 在 `linkrocket` 分支递增 [VERSION](../portable/macos/VERSION) 并更新[发布说明](../portable/macos/RELEASE_NOTES.md)，也可手动运行。同时更新 pubspec.yaml 和 iOS 工程的版本及构建号。流程在同一提交上生成各平台包，待校验、Mac 签名与更新检查完成后创建同一个 Release。 |
 | [Mac 网络测试](../.github/workflows/desktop-network.yml) | 用临时应用和本机回环验证来源识别、直连测速、VLESS 转发与规则优先级。 |
-| [跨平台测试构建](../.github/workflows/linkrocket.yml) | 手动选择 Android、Windows、macOS 或 iOS。Android 与 Windows 测试产物保留 3 天，Apple 平台执行编译检查。 |
+| [跨平台测试构建](../.github/workflows/linkrocket.yml) | 手动选择 Android、Windows、Linux、macOS 或 iOS。除 macOS 编译检查外，构建产物保留 3 天。Android 为测试签名，iOS 设备构建未签名。 |
 
 发布前请按 [Mac 维护说明](../portable/macos/README.md)配置仓库密钥。不要提交私钥、节点、订阅地址或个人日志。
 

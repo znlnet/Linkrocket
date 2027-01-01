@@ -67,6 +67,7 @@ class _PreferencesState extends State<_Preferences> {
   @override
   Widget build(BuildContext c) {
     final v = widget.view;
+    final version = v.clientVersion ?? const String.fromEnvironment('LINKROCKET_VERSION', defaultValue: '0.2.13');
     return _panel(c, '设置', [
       if (v.proxyWindow != null) ...[
         Text('应用代理', style: face(15, semi, accent(c))),
@@ -207,7 +208,7 @@ class _PreferencesState extends State<_Preferences> {
       Divider(color: line(c), height: 28),
       Text(
         v.proxyWindow != null
-            ? 'Linkrocket ${v.clientVersion ?? '0.2.1'} · Hiddify Core 5.9.15 · Xray 26.12.22'
+            ? 'Linkrocket $version · Hiddify Core 5.9.15 · Xray 26.12.22'
             : v.demo
             ? 'Linkrocket 交互预览 · 网络状态和数据均为模拟，关闭后重置。'
             : 'Linkrocket · 基于 Hiddify 5.9.15 · 许可含附加条款',
@@ -218,7 +219,7 @@ class _PreferencesState extends State<_Preferences> {
           onPressed: () => showLicensePage(
             context: c,
             applicationName: 'Linkrocket',
-            applicationVersion: '${v.clientVersion ?? '0.2'} · Hiddify 5.9.15',
+            applicationVersion: '$version · Hiddify 5.9.15',
           ),
           child: const Text('开源许可'),
         ),

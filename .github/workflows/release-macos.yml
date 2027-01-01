@@ -38,7 +38,13 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.38.5'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
       - name: Test and package the offline interface
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -48,7 +54,7 @@ jobs:
           python3 -m pip install fonttools==4.61.1
           flutter pub get
           flutter test --no-pub test/linkrocket/desktop_test.dart
-          flutter build web --no-pub --release --no-web-resources-cdn --no-wasm-dry-run --target lib/portable.dart
+          flutter build web --no-pub --release --dart-define="LINKROCKET_VERSION=$VERSION" --no-web-resources-cdn --no-wasm-dry-run --target lib/portable.dart
           python3 tool/package_portable.py
           dart run tool/macos_icon.dart
       - uses: actions/upload-artifact@v4
@@ -59,6 +65,29 @@ jobs:
             portable/Linkrocket.icns
           if-no-files-found: error
           retention-days: 1
+
+      - name: Package Windows portable with the same offline interface
+        run: |
+          go install github.com/akavel/rsrc@v0.10.2
+          "$(go env GOPATH)/bin/rsrc" -arch amd64 -ico windows/runner/resources/app_icon.ico -o portable/rocket_windows_amd64.syso
+          (cd portable && go mod download)
+          python3 portable/package.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: native-portable
+          path: build/linkrocket-portable/*-Windows-x64-portable.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  clients:
+    if: github.repository == 'znlnet/Linkrocket' && github.ref == 'refs/heads/linkrocket'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, linux, android, ios]
+    uses: ./.github/workflows/linkrocket.yml
+    with:
+      target: ${{ matrix.target }}
 
   package:
     needs: web
@@ -188,7 +217,7 @@ jobs:
           retention-days: 3
 
   publish:
-    needs: [web, package, installation]
+    needs: [web, package, installation, clients]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -197,6 +226,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: macos
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
           path: dist
       - name: Publish verified archives to this commit
         working-directory: dist
@@ -210,12 +244,25 @@ jobs:
           intel="Linkrocket-$VERSION-macOS-x86_64.zip"
           assets=("$arm" "$intel" appcast-arm64.xml appcast-x86_64.xml linkrocket-trust.json)
           sha256sum "${assets[@]}" | diff - SHA256SUMS.txt
+          clients=()
+          for suffix in Windows-x64.zip Windows-x64-portable.zip Linux-x64.tar.gz Android-arm64-test.apk iOS-unsigned.zip; do
+            file="Linkrocket-$VERSION-$suffix"
+            test -s "$file"
+            case "$file" in
+              *.tar.gz) tar -tzf "$file" >/dev/null ;;
+              *) unzip -tq "$file" ;;
+            esac
+            clients+=("$file")
+          done
+          sha256sum "${clients[@]}" >> SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          assets+=("${clients[@]}")
           # Never attach new binaries to an existing tag or superseded commit.
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/linkrocket" --jq .sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq 'length')" = 0
           gh release create "$tag" "${assets[@]}" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Linkrocket $VERSION · macOS" \
+            --title "Linkrocket $VERSION · macOS / Windows / Linux / Android / iOS" \
             --notes-file RELEASE_NOTES.md
 
   mirrors:

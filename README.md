@@ -2,7 +2,17 @@
 
 基于 [Hiddify](https://github.com/hiddify/hiddify-app) 的轻量 VLESS 客户端。支持手动导入、HTTPS 订阅、直连测速和 14 套离线分流方案。需要自备节点。
 
-[下载 Mac 测试版](https://github.com/znlnet/Linkrocket/releases/latest) · [分流与日志](docs/routing.md) · [隐私说明](docs/privacy.md) · [编译与发布](docs/build.md)
+[下载各平台测试版](https://github.com/znlnet/Linkrocket/releases/latest) · [分流与日志](docs/routing.md) · [隐私说明](docs/privacy.md) · [编译与发布](docs/build.md)
+
+## 选择下载包
+
+- macOS 14 及以上按芯片选择 arm64 或 x86_64。支持菜单栏后台运行、双击恢复窗口和签名更新。
+- Windows x64 原生版解压后运行 Linkrocket.exe。便携版文件名含 portable，需要 Edge 或 Chrome，使用独立配置。
+- Linux x64 在 Ubuntu 24.04 验证。解压后保留整个 bundle 目录，启动其中的 hiddify。
+- Android ARM64 APK 使用测试签名。不同签名之间无法覆盖安装，请先备份配置。
+- iOS 开发包未签名，无法直接安装。主程序和隧道扩展均需 Apple 开发团队、App Group 和 Network Extension 配置。
+
+Windows 便携版与 macOS 版可分别控制 TCP 和 SOCKS5 UDP 转发。UDP 要求应用支持 UDP ASSOCIATE，节点也需支持 UDP。忽略本机代理的应用不会被自动接管。Linux 版已修正窗口标题和图标路径。
 
 ## 在 Mac 上使用
 

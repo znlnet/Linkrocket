@@ -1,18 +1,26 @@
 name: Linkrocket test builds
 on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       target:
         type: choice
         description: Platform to build
-        options: [android, windows, macos, ios]
+        options: [android, windows, linux, macos, ios]
         required: true
         default: android
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ${{ inputs.target == 'windows' && 'windows-latest' || inputs.target == 'android' && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: >-
+      ${{ inputs.target == 'windows' && 'windows-latest' ||
+          (inputs.target == 'android' || inputs.target == 'linux') && 'ubuntu-24.04' ||
+          inputs.target == 'ios' && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 75
     defaults:
       run:
@@ -22,6 +30,13 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install unzip for Flutter on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install unzip -y --no-progress
       - uses: actions/setup-java@v5
         if: inputs.target == 'android'
         with:
@@ -31,15 +46,23 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.38.5'
-      - name: Generate Dart sources
+      - name: Check release version
         run: |
+          version=$(tr -d '\r\n' < portable/macos/VERSION)
+          grep -F "version: $version+" pubspec.yaml
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p dist
+      - name: Generate offline routing assets and Dart sources
+        run: |
+          python3 tool/prepare_routing.py
           flutter pub get
           dart run slang
           dart run build_runner build --delete-conflicting-outputs
       - name: Check Linkrocket
+        if: inputs.target == 'linux' || github.event_name == 'workflow_dispatch'
         run: |
           dart analyze lib test/linkrocket
-          flutter test test/linkrocket
+          flutter test test/linkrocket test/features/route_rules/builtin_rules_test.dart test/features/proxy/proxies_overview_notifier_test.dart
       - name: Prepare pinned Hiddify Core
         env:
           TARGET: ${{ inputs.target }}
@@ -48,31 +71,59 @@ jobs:
           if [[ "$TARGET" == windows ]]; then
             mkdir -p hiddify-core/bin
             ver=$(cut -d= -f2 dependencies.properties | tr -d '\r\n')
-            curl -fL --retry 3 "https://github.com/hiddify/hiddify-core/releases/download/v$ver/hiddify-lib-windows-amd64.tar.gz" | tar xz -C hiddify-core/bin
+            curl -fsSL --retry 3 -o core.tgz "https://github.com/hiddify/hiddify-core/releases/download/v$ver/hiddify-lib-windows-amd64.tar.gz"
+            echo "96736e5c2cdc5c5ad74a0fc57927f5f3461c6b80cf7941527f8a2a6a763fd3e3  core.tgz" | sha256sum -c -
+            tar xzf core.tgz -C hiddify-core/bin
+          elif [[ "$TARGET" == linux ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev libcurl4-openssl-dev
+            make CHANNEL=prod linux-amd64-libs
           elif [[ "$TARGET" == android ]]; then
             python3 tool/build_android.py --prepare-core
           else
             make CHANNEL=prod "$TARGET-libs"
           fi
-      - name: Build an internal Android APK
+      - name: Build and verify Android ARM64 test-signed APK
         if: inputs.target == 'android'
-        run: flutter build apk --debug --target lib/main_prod.dart
-      - name: Build Windows x64
+        env:
+          ORG_GRADLE_PROJECT_shrink: 'false'
+        run: |
+          test ! -f android/key.properties
+          flutter build apk --release --target-platform android-arm64 -t lib/main_prod.dart
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          python3 tool/check_apk.py "$apk"
+          cp "$apk" "dist/Linkrocket-$VERSION-Android-arm64-test.apk"
+      - name: Package Windows x64
         if: inputs.target == 'windows'
-        run: flutter build windows --release --target lib/main_prod.dart
+        run: |
+          flutter build windows --release -t lib/main_prod.dart
+          out="$PWD/dist/Linkrocket-$VERSION-Windows-x64.zip"
+          cd build/windows/x64/runner/Release
+          test -s Linkrocket.exe && test -s hiddify-core.dll || exit 1
+          python3 -m zipfile -c "$out" ./*
+          python3 -m zipfile -t "$out"
+      - name: Package Linux x64 with executable permissions
+        if: inputs.target == 'linux'
+        run: |
+          flutter build linux --release -t lib/main_prod.dart
+          test -x build/linux/x64/release/bundle/hiddify
+          tar -czf "dist/Linkrocket-$VERSION-Linux-x64.tar.gz" -C build/linux/x64/release bundle
       - name: Compile macOS locally signed debug app
         if: inputs.target == 'macos'
         run: flutter build macos --debug --target lib/main_prod.dart
-      - name: Check iOS compilation without signing
+      - name: Package unsigned iOS device build for developers
         if: inputs.target == 'ios'
-        run: flutter build ios --release --no-codesign --target lib/main_prod.dart
-      - name: Collect internal builds
-        if: inputs.target == 'windows' || inputs.target == 'android'
-        uses: actions/upload-artifact@v6
+        run: |
+          flutter build ios --release --no-codesign -t lib/main_prod.dart
+          app=build/ios/iphoneos/Runner.app
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$VERSION"
+          test -d "$app/PlugIns/HiddifyPacketTunnel.appex"
+          lipo "$app/Runner" -verify_arch arm64
+          ditto -c -k --keepParent "$app" "dist/Linkrocket-$VERSION-iOS-unsigned.zip"
+      - uses: actions/upload-artifact@v6
+        if: inputs.target != 'macos'
         with:
-          name: Linkrocket-${{ inputs.target }}-test
+          name: native-${{ inputs.target }}
           if-no-files-found: error
           retention-days: 3
-          path: |
-            build/app/outputs/flutter-apk/*debug.apk
-            build/windows/x64/runner/Release/
+          path: dist/
