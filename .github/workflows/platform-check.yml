@@ -10,7 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {target: linux, os: ubuntu-24.04}
+          - {target: android, os: ubuntu-24.04}
+          - {target: ios, os: macos-26}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -68,6 +69,7 @@ jobs:
               flutter build apk --debug --target-platform android-x64 -t lib/main_prod.dart
               ;;
             ios)
+              xcodebuild -version
               make CHANNEL=prod ios-libs
               flutter build ios --release --no-codesign -t lib/main_prod.dart
               flutter build ios --simulator --debug -t lib/main_prod.dart
@@ -108,18 +110,28 @@ jobs:
           xcrun simctl launch "$device" "$id"
           sleep 10
           xcrun simctl spawn "$device" launchctl list | grep -F "$id"
+      - uses: actions/upload-artifact@v6
+        if: matrix.target == 'android'
+        with:
+          name: android-x64-smoke
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
       - name: Launch Android emulator
         if: matrix.target == 'android'
         run: |
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo apt-get update -qq
           sudo apt-get install -y acl
           sudo setfacl -m "u:$USER:rw" /dev/kvm
-          sdkmanager "system-images;android-35;google_apis;x86_64" "emulator"
-          echo no | avdmanager create avd -n test -k "system-images;android-35;google_apis;x86_64"
+          df -h .
+          sdkmanager "system-images;android-35;default;x86_64" "emulator"
+          echo no | avdmanager create avd -n test -k "system-images;android-35;default;x86_64"
           emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > /tmp/emulator.log 2>&1 &
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 /tmp/emulator.log; exit 1; }
           adb install build/app/outputs/flutter-apk/app-debug.apk
-          adb shell monkey -p dev.linkrocket.client -c android.intent.category.LAUNCHER 1
+          adb shell input keyevent 82
+          adb shell am start -W -n dev.linkrocket.client/com.hiddify.hiddify.MainActivity
           sleep 12
           adb shell dumpsys activity activities | grep -Ei '(ResumedActivity|topResumedActivity).*dev.linkrocket.client' || { adb logcat -b crash -d; exit 1; }
       - name: Run shared tests
