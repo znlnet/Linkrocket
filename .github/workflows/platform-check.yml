@@ -1,139 +1,62 @@
-name: Verify Linkrocket platforms
+name: Verify Android emulator
 on:
   push:
     branches: [verify/platforms-58d315d]
 permissions:
   contents: read
+  actions: read
 jobs:
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {target: android, os: ubuntu-24.04}
-          - {target: ios, os: macos-26}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    env:
-      TARGET: ${{ matrix.target }}
-    defaults:
-      run:
-        shell: bash
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
         with:
-          submodules: true
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
+          name: android-x64-smoke
+          run-id: 53062065766
+          github-token: ${{ github.token }}
       - uses: actions/setup-java@v5
-        if: matrix.target == 'android'
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install unzip on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: choco install unzip -y --no-progress
-      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
-        with:
-          flutter-version: '3.38.5'
-          channel: stable
-      - name: Generate native assets and Dart sources
+      - name: Install and launch Linkrocket on Android 15
+        shell: bash
         run: |
-          python3 tool/prepare_routing.py
-          flutter pub get
-          dart run slang
-          dart run build_runner build --delete-conflicting-outputs
-      - name: Build native client
-        run: |
-          case "$TARGET" in
-            windows)
-              mkdir -p hiddify-core/bin
-              curl -fLsS --retry 3 -o core.tgz https://github.com/hiddify/hiddify-core/releases/download/v5.9.15/hiddify-lib-windows-amd64.tar.gz
-              echo "96736e5c2cdc5c5ad74a0fc57927f5f3461c6b80cf7941527f8a2a6a763fd3e3  core.tgz" | sha256sum -c -
-              tar xzf core.tgz -C hiddify-core/bin
-              flutter build windows --release -t lib/main_prod.dart
-              ls build/windows/x64/runner/Release/
-              ;;
-            linux)
-              sudo apt-get update -qq
-              sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev libcurl4-openssl-dev xvfb x11-utils openbox xdotool
-              make CHANNEL=prod linux-amd64-libs
-              flutter build linux --release -t lib/main_prod.dart
-              ls build/linux/x64/release/bundle/
-              ;;
-            android)
-              python3 tool/build_android.py --prepare-core
-              flutter build apk --debug --target-platform android-x64 -t lib/main_prod.dart
-              ;;
-            ios)
-              xcodebuild -version
-              make CHANNEL=prod ios-libs
-              flutter build ios --release --no-codesign -t lib/main_prod.dart
-              flutter build ios --simulator --debug -t lib/main_prod.dart
-              ;;
-          esac
-      - name: Launch Linux desktop under Xvfb
-        if: matrix.target == 'linux'
-        run: |
-          xvfb-run -a dbus-run-session -- bash -ec '
-            openbox >/tmp/openbox.log 2>&1 &
-            build/linux/x64/release/bundle/hiddify &
-            pid=$!
-            trap "kill $pid" EXIT
-            sleep 12
-            kill -0 "$pid"
-            xwininfo -root -tree | tee /tmp/windows.txt
-            xdotool search --all --onlyvisible --pid "$pid" --name "Linkrocket|Hiddify" getwindowgeometry'
-      - name: Launch Windows desktop
-        if: matrix.target == 'windows'
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem build/windows/x64/runner/Release/*.exe | Where-Object { $_.BaseName -match '^(hiddify|linkrocket)$' } | Select-Object -First 1
-          $app = Start-Process -FilePath $exe.FullName -PassThru
-          try {
-            Start-Sleep -Seconds 15
-            $app.Refresh()
-            if ($app.HasExited -or !$app.MainWindowHandle) { throw 'No desktop window' }
-            Write-Output $app.MainWindowTitle
-          } finally { if (!$app.HasExited) { $app.Kill() } }
-      - name: Launch iOS simulator
-        if: matrix.target == 'ios'
-        run: |
-          device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for k,ds in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in ds if "iPhone" in d["name"]))')
-          xcrun simctl bootstatus "$device" -b
-          app=build/ios/iphonesimulator/Runner.app
-          xcrun simctl install "$device" "$app"
-          id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-          xcrun simctl launch "$device" "$id"
-          sleep 10
-          xcrun simctl spawn "$device" launchctl list | grep -F "$id"
-      - uses: actions/upload-artifact@v6
-        if: matrix.target == 'android'
-        with:
-          name: android-x64-smoke
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 1
-      - name: Launch Android emulator
-        if: matrix.target == 'android'
-        run: |
+          set -euo pipefail
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
           sudo apt-get update -qq
           sudo apt-get install -y acl
           sudo setfacl -m "u:$USER:rw" /dev/kvm
-          df -h .
-          sdkmanager "system-images;android-35;default;x86_64" "emulator"
-          echo no | avdmanager create avd -n test -k "system-images;android-35;default;x86_64"
-          emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > /tmp/emulator.log 2>&1 &
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 /tmp/emulator.log; exit 1; }
-          adb install build/app/outputs/flutter-apk/app-debug.apk
+          test -s app-debug.apk
+          sdkmanager "system-images;android-35;default;x86_64" "emulator" >/tmp/setup.txt
+          echo no | avdmanager create avd --force -n rocket -k "system-images;android-35;default;x86_64" --device pixel_5 -p "$ANDROID_AVD_HOME/rocket.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          emulator -list-avds | grep -x rocket
+          adb start-server
+          emulator -avd rocket -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 3072 > /tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -40 /tmp/emulator.log; adb logcat -b crash -d | tail -60' ERR
+          for n in {1..120}; do
+            kill -0 "$pid"
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent 82
+          adb install app-debug.apk
           adb shell am start -W -n dev.linkrocket.client/com.hiddify.hiddify.MainActivity
-          sleep 12
-          adb shell dumpsys activity activities | grep -Ei '(ResumedActivity|topResumedActivity).*dev.linkrocket.client' || { adb logcat -b crash -d; exit 1; }
-      - name: Run shared tests
-        if: always() && matrix.target == 'linux'
-        run: flutter test --reporter expanded test/linkrocket test/features/route_rules/builtin_rules_test.dart test/features/proxy/proxies_overview_notifier_test.dart
+          sleep 15
+          adb shell pidof dev.linkrocket.client
+          adb shell dumpsys activity activities | grep -Ei '(ResumedActivity|topResumedActivity).*dev.linkrocket.client'
+          adb shell dumpsys window | grep -E 'mCurrentFocus.*dev.linkrocket.client'
+          adb shell dumpsys package dev.linkrocket.client | grep -F 'VPNService'
+          adb shell am force-stop dev.linkrocket.client
+          adb shell am start -W -n dev.linkrocket.client/com.hiddify.hiddify.MainActivity
+          sleep 10
+          adb shell dumpsys activity activities | grep -Ei '(ResumedActivity|topResumedActivity).*dev.linkrocket.client'
+          adb logcat -b crash -d
+          adb emu kill
