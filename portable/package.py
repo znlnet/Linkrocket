@@ -35,9 +35,15 @@ subprocess.run(['go','build','-buildvcs=false','-trimpath','-ldflags=-H windowsg
 mod=Path(subprocess.check_output(['go','list','-m','-f','{{.Dir}}','golang.org/x/sys'],cwd='portable',text=True).strip())
 goRoot=Path(subprocess.check_output(['go','env','GOROOT'],text=True).strip())
 flutter=Path(os.environ['FLUTTER_ROOT'])
+# Reuse the copyright notice shipped with this exact offline UI on all hosts.
+notices = Path('portable/ui.html').read_bytes().split(b'<script type="text/plain">')[1:]
+noto = [entry.split(b'</script>', 1)[0] for entry in notices
+        if b'Upstream-Name: noto-cjk' in entry[:256] and b'</script>' in entry]
+if len(noto) != 1 or b'License:' not in noto[0]:
+    raise SystemExit('Missing Noto CJK license in portable/ui.html')
 files={
     'Linkrocket.exe':exe.read_bytes(),
-    '使用说明.txt':Path('portable/使用说明.txt').read_text().replace('\n','\r\n').encode('utf-8-sig'),
+    '使用说明.txt':Path('portable/使用说明.txt').read_text(encoding='utf-8').replace('\n','\r\n').encode('utf-8-sig'),
     'licenses/Hiddify-App.md':Path('LICENSE.md').read_bytes(),
     'licenses/Hiddify-Core.md':Path('hiddify-core/LICENSE.md').read_bytes(),
     'licenses/Flutter.txt':(flutter/'LICENSE').read_bytes(),
@@ -45,7 +51,7 @@ files={
     'licenses/circle_flags.txt':Path('third_party/circle_flags/LICENSE').read_bytes(),
     'licenses/Go.txt':(goRoot/'LICENSE').read_bytes(),
     'licenses/Go-x-sys.txt':(mod/'LICENSE').read_bytes(),
-    'licenses/Noto-CJK.txt':Path('/usr/share/doc/fonts-noto-cjk/copyright').read_bytes(),
+    'licenses/Noto-CJK.txt':noto[0].replace(b'<\\/script', b'</script'),
     'licenses/Roboto.txt':(flutter/'bin/cache/artifacts/material_fonts/Roboto_LICENSE.txt').read_bytes(),
     'licenses/MaterialIcons.txt':(flutter/'bin/cache/artifacts/material_fonts/MaterialIcons_LICENSE.txt').read_bytes(),
     'licenses/Sources.txt':('Linkrocket 0.2.1 development snapshot, corresponding source in https://github.com/znlnet/Linkrocket/tree/linkrocket\n'

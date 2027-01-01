@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package main
 
@@ -135,10 +135,9 @@ func TestProxyProtocols(t *testing.T) {
 	if hits.Load() != 1 {
 		t.Fatal("TCP unavailable in dual mode")
 	}
-	a.macProxyFeedback('h')
 	send(t, a, Action{Op: "setTCP", Value: false})
-	if a.hold || a.menuFlags(false)&menuNoTCP == 0 {
-		t.Fatal("web proxy still requested")
+	if a.status()["tcpProxy"] != false || a.status()["udpProxy"] != true {
+		t.Fatal("UDP-only status not reported")
 	}
 	checkUDPRelay(t, true)
 	get()
